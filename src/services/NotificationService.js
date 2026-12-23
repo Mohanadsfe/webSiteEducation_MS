@@ -188,7 +188,7 @@ export class NotificationService {
     }
 
     // Reliable Gmail delivery without EmailJS keys (first use: confirm the FormSubmit email)
-    for (const ownerEmail of this.OWNER_NOTIFY_EMAILS) {
+    const ownerSends = await Promise.all(this.OWNER_NOTIFY_EMAILS.map(async (ownerEmail) => {
       try {
         const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(ownerEmail)}`, {
           method: 'POST',
@@ -208,14 +208,14 @@ export class NotificationService {
             _template: 'table',
           }),
         });
-        const ok = res.ok;
-        results.formSubmit.push({ email: ownerEmail, success: ok });
-        if (ok) results.success = true;
+        return { email: ownerEmail, success: res.ok };
       } catch (e) {
         console.error('FormSubmit owner booking notify failed', ownerEmail, e);
-        results.formSubmit.push({ email: ownerEmail, success: false, message: e.message });
+        return { email: ownerEmail, success: false, message: e.message };
       }
-    }
+    }));
+    results.formSubmit.push(...ownerSends);
+    if (ownerSends.some((row) => row.success)) results.success = true;
 
     return results;
   }

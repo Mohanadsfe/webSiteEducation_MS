@@ -256,12 +256,7 @@ export default function HourBookingScheduler() {
 
       const start = dayjs(`${selectedDay}T${selectedSlot}:00`);
       const salahInHour = prayersInSlot(selectedSlot, duration);
-      let fresh = appointments;
-      try {
-        fresh = await AppointmentsService.listAll();
-      } catch (readErr) {
-        console.warn('Could not refresh appointments before save', readErr);
-      }
+      const fresh = appointments;
       if (slotConflicts(start, duration, fresh)) {
         setError(t('هذا الموعد أصبح محجوزاً — اختر وقتاً آخر', 'התור נתפס — בחרו שעה אחרת'));
         setAppointments(fresh);
@@ -309,33 +304,25 @@ export default function HourBookingScheduler() {
       setAppointments((prev) => (
         prev.some((a) => a.id === created.id) ? prev : [...prev, created]
       ));
-      try {
-        await NotificationService.notifyOwnerOfBooking({
-          id: created.id,
-          studentName,
-          studentEmail,
-          studentPhone,
-          date: `${selectedDay} ${selectedSlot}`,
-          duration,
-          hours: duration,
-          status: 'confirmed',
-        });
-      } catch (mailErr) {
-        console.warn('Owner booking email failed', mailErr);
-      }
-      try {
-        await NotificationService.notifyStudentBookingConfirmed({
-          id: created.id,
-          studentName,
-          studentEmail,
-          date: `${selectedDay} ${selectedSlot}`,
-          duration,
-          hours: duration,
-          bookedBy: 'student',
-        });
-      } catch (mailErr) {
-        console.warn('Student booking email failed', mailErr);
-      }
+      NotificationService.notifyOwnerOfBooking({
+        id: created.id,
+        studentName,
+        studentEmail,
+        studentPhone,
+        date: `${selectedDay} ${selectedSlot}`,
+        duration,
+        hours: duration,
+        status: 'confirmed',
+      }).catch((mailErr) => console.warn('Owner booking email failed', mailErr));
+      NotificationService.notifyStudentBookingConfirmed({
+        id: created.id,
+        studentName,
+        studentEmail,
+        date: `${selectedDay} ${selectedSlot}`,
+        duration,
+        hours: duration,
+        bookedBy: 'student',
+      }).catch((mailErr) => console.warn('Student booking email failed', mailErr));
 
       setSaved(t(
         `تم الحجز: ${selectedDay} الساعة ${selectedSlot}. أُرسلت تفاصيل الحجز إلى بريد الطالبة وإلى بريدك، من معهد المعرفة.`,

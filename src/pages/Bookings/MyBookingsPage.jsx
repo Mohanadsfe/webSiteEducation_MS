@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Container, Typography, Box, Stack, Button, CircularProgress, Alert, ToggleButton, ToggleButtonGroup, IconButton
+  Container, Typography, Box, Stack, Button, CircularProgress, Alert, ToggleButton, ToggleButtonGroup, IconButton, TextField
 } from '@mui/material';
 import {
   EventNote, ArrowBack, AccessTime, Person, Phone, Email, CalendarMonth, Add, Delete
@@ -12,6 +12,7 @@ import { auth } from '../../services/FirebaseService';
 import AppointmentsService, {
   BOOKING_RETENTION_DAYS,
   daysUntilExpiry,
+  isCancelledAppointment,
   parseAppointmentStart,
 } from '../../services/AppointmentsService';
 import CancelBookingButton from '../../components/common/CancelBookingButton';
@@ -38,11 +39,6 @@ function statusMeta(status, t) {
     color: '#0f766e',
     bg: 'rgba(26, 155, 142, 0.14)',
   };
-}
-
-function isCancelledBooking(booking) {
-  const status = String(booking?.status || '').toLowerCase();
-  return status === 'cancelled' || status === 'canceled' || status === 'rejected' || status === 'revoked';
 }
 
 function BookingCard({ booking, isOwner, t, onDelete, onCancelled }) {
@@ -194,6 +190,7 @@ export default function MyBookingsPage() {
   const [error, setError] = useState('');
   const [isOwner, setIsOwner] = useState(false);
   const [filter, setFilter] = useState('upcoming');
+  const [nameQuery, setNameQuery] = useState('');
 
   const deleteBookingNow = async (id) => {
     if (!window.confirm(t('حذف هذا الحجز فوراً؟', 'למחוק הזמנה זו מיד?'))) return;
@@ -246,10 +243,27 @@ export default function MyBookingsPage() {
     };
   }, [navigate, t]);
 
-  const listed = useMemo(
-    () => (isOwner ? bookings : bookings.filter((b) => !isCancelledBooking(b))),
-    [bookings, isOwner]
-  );
+  const listed = useMemo(() => {
+    const active = bookings.filter((b) => !isCancelledAppointment(b));
+    if (!isOwner) return active;
+    const q = nameQuery.trim().toLowerCase();
+    if (!q) return [];
+    return active.filter((b) => `${b.studentName || ''} ${b.studentEmail || ''}`.toLowerCase().includes(q));
+  }, [bookings, isOwner, nameQuery]);
+
+  const ownerRows = useMemo(() => {
+    const q = nameQuery.trim().toLowerCase();
+    if (!isOwner || !q) return [];
+    const map = new Map();
+    bookings.forEach((booking) => {
+      const name = booking.studentName || booking.studentEmail || '';
+      if (!`${name} ${booking.studentEmail || ''}`.toLowerCase().includes(q)) return;
+      const key = booking.studentId || booking.studentEmail || booking.id;
+      if (!map.has(key)) map.set(key, { name: name || key, list: [] });
+      map.get(key).list.push(booking);
+    });
+    return [...map.values()];
+  }, [bookings, isOwner, nameQuery]);
 
   const counts = useMemo(() => {
     const now = dayjs();
@@ -325,28 +339,28 @@ export default function MyBookingsPage() {
           <BookingCancelPolicy />
         </Box>
 
-        <Stack spacing={1} sx={{ mb: 2.5 }}>
-          {(isOwner
-            ? [...bookings.reduce((map, booking) => {
-              const key = booking.studentId || booking.studentEmail || booking.id;
-              if (!map.has(key)) {
-                map.set(key, {
-                  name: booking.studentName || booking.studentEmail || key,
-                  list: [],
-                });
-              }
-              map.get(key).list.push(booking);
-              return map;
-            }, new Map()).values()]
-            : [{ name: '', list: bookings }]
-          ).map((row) => (
-            <StudentBookingCounts
-              key={row.name || 'me'}
-              name={isOwner ? row.name : ''}
-              stats={bookingStats(row.list)}
+        {isOwner ? (
+          <Box sx={{ mb: 2.5 }}>
+            <TextField
+              fullWidth
+              value={nameQuery}
+              onChange={(e) => setNameQuery(e.target.value)}
+              placeholder={t('ابحث باسم الطالب', 'חפשו לפי שם התלמיד')}
+              sx={{ mb: ownerRows.length ? 1.5 : 0, bgcolor: '#fff', borderRadius: 2 }}
             />
-          ))}
-        </Stack>
+            {ownerRows.length > 0 && (
+              <Stack spacing={1}>
+                {ownerRows.map((row) => (
+                  <StudentBookingCounts key={row.name} name={row.name} stats={bookingStats(row.list)} />
+                ))}
+              </Stack>
+            )}
+          </Box>
+        ) : (
+          <Box sx={{ mb: 2.5 }}>
+            <StudentBookingCounts stats={bookingStats(bookings)} />
+          </Box>
+        )}
 
 
         <Box
@@ -442,7 +456,9 @@ export default function MyBookingsPage() {
           >
             <EventNote sx={{ fontSize: 42, color: 'primary.light', mb: 1 }} />
             <Typography fontWeight={900} sx={{ mb: 0.75, fontSize: '1.15rem' }}>
-              {filter === 'upcoming'
+              {isOwner && !nameQuery.trim()
+                ? t('ابحث باسم الطالب لعرض تفاصيله', 'חפשו לפי שם התלמיד כדי לראות את הפרטים')
+                : filter === 'upcoming'
                 ? t('لا مواعيد قادمة', 'אין תורים קרובים')
                 : filter === 'past'
                   ? t('لا مواعيد سابقة', 'אין תורים קודמים')
