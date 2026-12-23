@@ -15,28 +15,28 @@ function booking(overrides) {
     studentId: 'student-a',
     status: 'confirmed',
     studentName: 'Sara',
-    date: '2026-10-28T16:00:00',
+    date: '2026-12-28T16:00:00',
     ...overrides,
   };
 }
 
-test('a lesson is reminded at 48 hours and at 3 hours, once each', () => {
+test('a lesson is reminded 36 hours before the booked day, then 3 hours before the lesson', () => {
   const lecture = booking();
-  const tooEarly = selectSmsJobs([lecture], new Date('2026-10-26T13:00:00Z'));
+  const tooEarly = selectSmsJobs([lecture], new Date('2026-12-26T09:00:00Z'));
   assert.equal(tooEarly.length, 0);
 
-  const at48 = selectSmsJobs([lecture], new Date('2026-10-26T15:00:00Z'));
-  assert.equal(at48.length, 1);
-  assert.equal(at48[0].kind, 'hours48');
-  assert.equal(at48[0].when, '2026-10-28 16:00');
-  assert.match(at48[0].body, /يوم الحجز/);
-  assert.match(at48[0].body, /ليس قبل 24 ساعة من ساعة المحاضرة/);
+  const at36 = selectSmsJobs([lecture], new Date('2026-12-26T10:00:00Z'));
+  assert.equal(at36.length, 1);
+  assert.equal(at36[0].kind, 'hours36');
+  assert.equal(at36[0].when, '2026-12-28 16:00');
+  assert.match(at36[0].body, /٣٦ ساعة/);
+  assert.match(at36[0].body, /ألغِ الحجز/);
 
-  const still48 = selectSmsJobs([lecture], new Date('2026-10-27T09:00:00Z'));
-  assert.equal(still48.length, 1);
-  assert.equal(still48[0].kind, 'hours48');
+  const still36 = selectSmsJobs([lecture], new Date('2026-12-27T09:00:00Z'));
+  assert.equal(still36.length, 1);
+  assert.equal(still36[0].kind, 'hours36');
 
-  const at3 = selectSmsJobs([lecture], new Date('2026-10-28T12:00:00Z'));
+  const at3 = selectSmsJobs([lecture], new Date('2026-12-28T12:00:00Z'));
   assert.equal(at3.length, 1);
   assert.equal(at3[0].kind, 'hours3');
   assert.match(at3[0].body, /استعد/);
@@ -44,31 +44,31 @@ test('a lesson is reminded at 48 hours and at 3 hours, once each', () => {
 
 test('a sent reminder is not repeated, and a missed email is retried without a new push', () => {
   const again = selectSmsJobs(
-    [booking({ reminderHours48CloudSent: true, reminderHours48EmailSent: true })],
-    new Date('2026-10-27T09:00:00Z')
+    [booking({ reminderHours36CloudSent: true, reminderHours36EmailSent: true })],
+    new Date('2026-12-27T09:00:00Z')
   );
   assert.equal(again.length, 0);
 
   const emailRetry = selectSmsJobs(
-    [booking({ reminderHours48CloudSent: true })],
-    new Date('2026-10-27T09:00:00Z')
+    [booking({ reminderHours36CloudSent: true })],
+    new Date('2026-12-27T09:00:00Z')
   );
   assert.equal(emailRetry.length, 1);
   assert.equal(emailRetry[0].emailOnly, true);
 });
 
 test('three-hour reminder uses that booking student and is not repeated', () => {
-  const now = new Date('2026-10-27T07:30:00Z');
+  const now = new Date('2026-12-27T07:30:00Z');
   const lecture = booking({
     id: 'booking-2',
     studentId: 'student-b',
-    date: '2026-10-27T12:00:00',
+    date: '2026-12-27T12:00:00',
   });
   const jobs = selectSmsJobs([lecture], now);
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].studentId, 'student-b');
   assert.equal(jobs[0].kind, 'hours3');
-  assert.equal(jobs[0].when, '2026-10-27 12:00');
+  assert.equal(jobs[0].when, '2026-12-27 12:00');
 
   const again = selectSmsJobs([
     { ...lecture, reminderHours3CloudSent: true, reminderHours3EmailSent: true },
@@ -78,9 +78,9 @@ test('three-hour reminder uses that booking student and is not repeated', () => 
 
 test('each booking keeps its own student id', () => {
   const jobs = selectSmsJobs([
-    booking({ id: 'a', studentId: 'student-a', date: '2026-10-27T12:00:00' }),
-    booking({ id: 'b', studentId: 'student-b', date: '2026-10-27T12:30:00' }),
-  ], new Date('2026-10-27T07:30:00Z'));
+    booking({ id: 'a', studentId: 'student-a', date: '2026-12-27T12:00:00' }),
+    booking({ id: 'b', studentId: 'student-b', date: '2026-12-27T12:30:00' }),
+  ], new Date('2026-12-27T07:30:00Z'));
   const byStudent = Object.fromEntries(jobs.map((job) => [job.studentId, job.id]));
   assert.equal(byStudent['student-a'], 'a');
   assert.equal(byStudent['student-b'], 'b');

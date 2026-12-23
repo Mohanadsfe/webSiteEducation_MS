@@ -36,7 +36,7 @@ function CourseCard({ course, locked, onEdit, onDelete, onManageLessons, onManag
   }, [course?.id, course?.lessonsCount, catalogLen]);
 
   return (
-    <Card sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative', direction: 'rtl' }}>
+    <Card sx={{ borderRadius: 3, overflow: 'hidden', position: 'relative', direction: 'rtl', border: '1px solid rgba(26,107,181,0.12)', boxShadow: '0 12px 28px rgba(11,61,92,0.08)' }}>
       {(showNew || showUnseen) && (
         <Chip
           size="small"

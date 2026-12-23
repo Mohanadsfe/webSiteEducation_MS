@@ -2,8 +2,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   Container, Grid, Card, CardContent, Typography, LinearProgress,
-  Chip, Box, Paper
+  Chip, Box, Paper, Button, Stack
 } from '@mui/material';
+import { EventAvailable, EventNote, MenuBook } from '@mui/icons-material';
+import PageHero from './PageHero';
 import { useLanguage } from '../../context/LanguageContext';
 import { auth, db } from '../../services/FirebaseService';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -13,6 +15,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import DeleteMyAccount from './DeleteMyAccount';
 import EnableBookingNotifications from './EnableBookingNotifications';
+import ProfileEditor from './ProfileEditor';
 
 export default function StudentDashboard() {
   const { t } = useLanguage();
@@ -76,15 +79,30 @@ export default function StudentDashboard() {
   if (!me) return null;
 
   return (
-    <Container sx={{ py: 4, direction: 'rtl' }}>
-      <Typography variant="h4" sx={{ mb: 2, fontWeight: 800 }}>
-        حسابي
-      </Typography>
+    <Container sx={{ py: 3, direction: 'rtl' }}>
+      <PageHero
+        title={t('حسابي', 'החשבון שלי')}
+        subtitle={t('ساعات الرزمة، الحجز، والدورات في مكان واحد.', 'שעות החבילה, ההזמנה והקורסים במקום אחד.')}
+      />
+
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ mb: 2.5 }}>
+        <Button variant="contained" startIcon={<EventAvailable />} onClick={() => navigate('/#book')} sx={{ fontWeight: 900 }}>
+          {t('احجز ساعة', 'הזמינו שעה')}
+        </Button>
+        <Button variant="outlined" startIcon={<EventNote />} onClick={() => navigate('/my-bookings')} sx={{ fontWeight: 800, bgcolor: '#fff' }}>
+          {t('مواعيدي', 'התורים שלי')}
+        </Button>
+        <Button variant="outlined" startIcon={<MenuBook />} onClick={() => navigate('/courses')} sx={{ fontWeight: 800, bgcolor: '#fff' }}>
+          {t('دوراتي', 'הקורסים שלי')}
+        </Button>
+      </Stack>
 
       {enrollments.length === 0 ? (
-        <Typography color="text.secondary">
-          لا توجد رزمات مفعّلة حتى الآن.
-        </Typography>
+        <Paper sx={{ p: 3, borderRadius: 3, textAlign: 'center', mb: 2 }}>
+          <Typography color="text.secondary" fontWeight={700}>
+            {t('لا توجد رزمات مفعّلة حتى الآن.', 'אין חבילות פעילות עדיין.')}
+          </Typography>
+        </Paper>
       ) : (
         <Grid container spacing={2}>
           {enrollments.map((e) => {
@@ -95,7 +113,7 @@ export default function StudentDashboard() {
 
             return (
               <Grid item xs={12} md={6} key={e.id}>
-                <Card elevation={6} sx={{ borderRadius: 3, overflow: 'hidden' }}>
+                <Card elevation={0} sx={{ borderRadius: 3, overflow: 'hidden', border: '1px solid rgba(26,107,181,0.12)', boxShadow: '0 12px 28px rgba(11,61,92,0.08)' }}>
                   <CardContent>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                       <Typography variant="h6" sx={{ fontWeight: 700 }}>
@@ -137,9 +155,10 @@ export default function StudentDashboard() {
         <Typography variant="h5" sx={{ fontWeight: 900, mb: 0.5 }}>
           {t('اعدادات', 'הגדרות')}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          {t('من هنا يمكنك حذف حسابك وكل بياناتك.', 'מכאן אפשר למחוק את החשבון ואת כל הנתונים.')}
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          {t('حدّث الاسم ورقم الهاتف، أو احذف الحساب.', 'עדכנו שם ומספר טלפון, או מחקו את החשבון.')}
         </Typography>
+        <ProfileEditor />
         <EnableBookingNotifications variant="settings" />
         <DeleteMyAccount />
       </Paper>

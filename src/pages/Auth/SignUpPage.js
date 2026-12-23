@@ -31,7 +31,7 @@ function SignUpPage() {
   const [role, setRole] = useState('student');
   const [success, setSuccess] = useState('');
   const [formWidth, setFormWidth] = useState(480);
-  const [showSignUpBox, setShowSignUpBox] = useState(false);
+  const [showSignUpBox] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -170,14 +170,7 @@ function SignUpPage() {
   const scaleFactor = Math.max(0.85, Math.min(1.15, formWidth / 480));
 
   return (
-    <Box
-      className={`signup-container ${showSignUpBox ? 'show-signup-box' : ''}`}
-      onClick={() => {
-        if (!showSignUpBox) {
-          setShowSignUpBox(true);
-        }
-      }}
-    >
+    <Box className="signup-container show-signup-box">
       {/* Logo in top-left */}
       <Box className="signup-logo">
         <SchoolIcon className="signup-logo-icon" />
@@ -251,8 +244,9 @@ function SignUpPage() {
         >
           {/* Close Button */}
           <IconButton
-            onClick={() => setShowSignUpBox(false)}
+            onClick={() => navigate('/login')}
             className="signup-close-button"
+            aria-label="العودة لتسجيل الدخول"
           >
             <CloseIcon sx={{ fontSize: 20, color: '#666' }} />
           </IconButton>

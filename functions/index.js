@@ -1,13 +1,16 @@
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
-const { selectSmsJobs, parseStart } = require('./reminders');
+const { selectSmsJobs, parseStart, toE164 } = require('./reminders');
 const { sendReminderEmails } = require('./mail');
 const { noticeMessage, reminderMessage, sendToTokens, tokensFromDocs } = require('./fcm');
 const { deleteAccountData } = require('./account');
 const { getAuth } = require('firebase-admin/auth');
+const { sendSms } = require('./sms');
+const { sendBookingConfirmation, sendMailToStudents } = require('./notify');
 
 const OWNER_EMAILS = new Set([
   'safi89099@gmail.com',
@@ -17,13 +20,56 @@ const OWNER_EMAILS = new Set([
 initializeApp();
 
 const FLAG = {
-  hours48: 'reminderHours48CloudSent',
+  hours36: 'reminderHours36CloudSent',
   hours3: 'reminderHours3CloudSent',
 };
 const EMAIL_FLAG = {
-  hours48: 'reminderHours48EmailSent',
+  hours36: 'reminderHours36EmailSent',
   hours3: 'reminderHours3EmailSent',
 };
+
+async function claimBookingConfirm(bookingId) {
+  const db = getFirestore();
+  const ref = db.collection('appointments').doc(bookingId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const status = String(snap.get('status') || '').toLowerCase();
+    if (status !== 'confirmed') return null;
+    if (snap.get('bookingConfirmSent')) return null;
+    tx.update(ref, {
+      bookingConfirmSent: true,
+      bookingConfirmSentAt: new Date(),
+    });
+    return { ...snap.data(), id: bookingId };
+  });
+}
+
+async function deliverBookingConfirmation(bookingId) {
+  const claimed = await claimBookingConfirm(bookingId);
+  if (!claimed) return { ok: true, skipped: true };
+  try {
+    const result = await sendBookingConfirmation(claimed);
+    await getFirestore().collection('appointments').doc(bookingId).update({
+      bookingConfirmEmailSent: Boolean(result.email),
+      bookingConfirmSmsSent: Boolean(result.sms),
+    });
+    const hadEmail = String(claimed.studentEmail || '').includes('@');
+    const hadPhone = Boolean(claimed.studentPhone);
+    if (!result.email && !result.sms && (hadEmail || hadPhone)) {
+      throw new Error('confirm-not-delivered');
+    }
+    console.log('Booking confirm', bookingId, 'email', result.email, 'sms', result.sms);
+    return { ok: true, ...result };
+  } catch (e) {
+    console.error('Booking confirm failed', bookingId, e.message || 'confirm-failed');
+    await getFirestore().collection('appointments').doc(bookingId).update({
+      bookingConfirmSent: FieldValue.delete(),
+      bookingConfirmSentAt: FieldValue.delete(),
+    });
+    throw e;
+  }
+}
 
 async function loadStudentTokens(studentId) {
   const snap = await getFirestore()
@@ -148,14 +194,66 @@ exports.sendStudentSms = onCall(
         failed += result.failed || 0;
       });
     }
-    console.log('Owner notice', 'students', sent, 'pushed', pushed, 'failed', failed, 'skipped', skipped);
-    return { ok: true, sent, pushed, failed, skipped };
+    const mailed = await sendMailToStudents(
+      snap.docs.map((row) => ({ email: row.get('email') })),
+      'رسالة من معهد المعرفة',
+      message
+    );
+    console.log('Owner notice', 'students', sent, 'pushed', pushed, 'emailed', mailed.sent, 'failed', failed, 'skipped', skipped);
+    return { ok: true, sent, pushed, failed, skipped, emailed: mailed.sent, emailFailed: mailed.failed };
+  }
+);
+
+exports.onBookingCreated = onDocumentCreated(
+  {
+    document: 'appointments/{bookingId}',
+    region: 'europe-west1',
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (event) => {
+    const bookingId = String(event.params.bookingId || '');
+    if (!bookingId) return;
+    try {
+      await deliverBookingConfirmation(bookingId);
+    } catch (e) {
+      console.error('Booking create notify failed', bookingId, e.message || 'confirm-failed');
+    }
+  }
+);
+
+exports.notifyBookingCreated = onCall(
+  {
+    region: 'europe-west1',
+    cors: true,
+    invoker: 'public',
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول');
+    }
+    const bookingId = String(request.data?.bookingId || '').trim();
+    if (!bookingId) {
+      throw new HttpsError('invalid-argument', 'اختر الحجز');
+    }
+    const snap = await getFirestore().collection('appointments').doc(bookingId).get();
+    if (!snap.exists) {
+      throw new HttpsError('not-found', 'الحجز غير موجود');
+    }
+    const email = String(request.auth.token.email || '').toLowerCase();
+    const owner = OWNER_EMAILS.has(email);
+    if (!owner && snap.get('studentId') !== request.auth.uid) {
+      throw new HttpsError('permission-denied', 'هذا الحجز ليس لك');
+    }
+    return deliverBookingConfirmation(bookingId);
   }
 );
 
 /**
  * Every 15 minutes, with no click. Each lesson is emailed twice:
- * 1) About 48 hours before it starts, with the day-based cancel rule
+ * 1) About 36 hours before the booked day starts, asking the student to cancel if they do not want the lecture
  * 2) About 3 hours before it starts, telling the student to be ready
  * The same note is saved in the site and pushed when the student allowed notifications.
  */
@@ -223,6 +321,20 @@ exports.sendLectureSmsReminders = onSchedule(
         }
       } catch (e) {
         console.error('Reminder email failed', job.id, job.kind, e.message || 'mail-failed');
+      }
+
+      const phone = toE164(job.studentPhone || '');
+      if (phone && job.kind === 'hours36' && !job.emailOnly) {
+        try {
+          const sms = await sendSms(phone, job.body, {
+            accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+            authToken: process.env.TWILIO_AUTH_TOKEN || '',
+            fromNumber: process.env.TWILIO_FROM_NUMBER || '',
+          });
+          console.log('Reminder SMS', job.id, job.kind, 'sent', Boolean(sms && sms.ok));
+        } catch (e) {
+          console.error('Reminder SMS failed', job.id, job.kind, e.message || 'sms-failed');
+        }
       }
     }
   }

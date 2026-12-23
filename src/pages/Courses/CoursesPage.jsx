@@ -3,7 +3,7 @@ import {
   Container, Typography, Grid, Box, Button, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, Stack, Snackbar, Alert, CircularProgress, Chip, Paper
 } from '@mui/material';
-import { Add, PhotoCamera, Link as LinkIcon, DeleteOutline, NewReleases, AutoAwesome } from '@mui/icons-material';
+import { Add, PhotoCamera, Link as LinkIcon, DeleteOutline, NewReleases, AutoAwesome, MenuBook } from '@mui/icons-material';
 import { Link, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { auth } from '../../services/FirebaseService';
@@ -19,6 +19,7 @@ import { matchesTrackCategory, normalizeContentTrack } from '../../constants/tra
 import { compressImageFile } from '../../utils/compressImage';
 import { isOwnerAdminEmail } from '../../constants/admin';
 import CourseContentLicense from '../../components/courses/CourseContentLicense';
+import PageHero from '../../components/common/PageHero';
 
 export default function CoursesPage() {
   const [courses, setCourses] = useState([]);
@@ -236,22 +237,22 @@ export default function CoursesPage() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h4" sx={{ fontWeight: 700 }}>
-          الدورات التعليمية
-        </Typography>
-        {canManageCourses && (
+    <Container maxWidth="lg" sx={{ py: 3, direction: 'rtl' }}>
+      <PageHero
+        icon={<MenuBook />}
+        title="الدورات التعليمية"
+        subtitle="افتح دوراتك، شاهد الدروس، وتابع الجديد."
+        action={canManageCourses ? (
           <Button
             variant="contained"
             startIcon={<Add />}
             onClick={handleAddCourse}
-            sx={{ borderRadius: 2 }}
+            sx={{ bgcolor: '#fff', color: '#0b3d5c', '&:hover': { bgcolor: '#e8f4ff' } }}
           >
             إضافة دورة جديدة
           </Button>
-        )}
-      </Box>
+        ) : null}
+      />
 
       {unseenUpdates.length > 0 && (
         <Paper

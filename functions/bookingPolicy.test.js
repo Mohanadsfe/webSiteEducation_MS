@@ -10,9 +10,9 @@ test('cancel deadline is 24 hours before the booking day, not the lesson hour', 
   assert.equal(isEarlyCancel(lesson, new Date('2026-10-27T10:00:00Z')), false);
 });
 
-test('48-hour mail explains the day rule and 3-hour mail says to be ready', () => {
+test('36-hour mail asks the student to cancel and 3-hour mail says to be ready', () => {
   const early = buildReminderMail({
-    kind: 'hours48',
+    kind: 'hours36',
     studentName: 'Sara',
     studentEmail: 'sara@example.com',
     when: '2026-10-28 16:00',
@@ -20,7 +20,7 @@ test('48-hour mail explains the day rule and 3-hour mail says to be ready', () =
     duration: 1,
     id: 'b1',
   });
-  assert.match(early.student, /يوم الحجز/);
+  assert.match(early.student, /ألغِ الحجز/);
   assert.match(early.student, /جدول هاتفك/);
   assert.match(early.owner, /sara@example.com/);
 

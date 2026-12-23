@@ -52,26 +52,57 @@ function buildReminderMail(job) {
   }
 
   return {
-    subject: `تذكير قبل ٤٨ ساعة — ${job.when || ''}`.trim(),
+    subject: `تذكير قبل ٣٦ ساعة من يوم المحاضرة — ${job.when || ''}`.trim(),
     student: [
       `مرحباً ${job.studentName || 'طالبنا'}،`,
       '',
       `تذكير من معهد المعرفة: محاضرتك ${job.when || '—'} (${job.duration || 1} ساعة).`,
-      'يمكن إلغاء المحاضرة قبل 24 ساعة من يوم الحجز، وليس قبل 24 ساعة من ساعة المحاضرة.',
-      'إذا لم يُلغَ الحجز قبل ذلك، يُحتسب الحجز ولا يُرد المبلغ.',
+      'إذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة «مواعيدي».',
+      'بعد الإلغاء تختفي تفاصيل الحجز وتعود الساعة إلى الجدول.',
       '',
       calendarNote,
       '',
       'معهد المعرفة',
     ].join('\n'),
     owner: [
-      'تذكير قبل ٤٨ ساعة.',
+      'تذكير قبل ٣٦ ساعة من يوم المحاضرة.',
       '',
       studentBlock(job),
       '',
-      'الإلغاء للطالب: قبل 24 ساعة من يوم الحجز، وليس من ساعة المحاضرة.',
+      'طُلب من الطالب الإلغاء من «مواعيدي» إذا لم يرد المحاضرة.',
     ].join('\n'),
   };
+}
+
+function buildBookingConfirmMail(booking = {}) {
+  const when = booking.when || booking.date || '—';
+  const hours = booking.duration || booking.hours || 1;
+  const byOwner = booking.bookedBy === 'owner';
+  return {
+    subject: `معهد المعرفة — ${byOwner ? 'تم حجز محاضرة لك' : 'تأكيد حجزك'} ${when}`.trim(),
+    student: [
+      `مرحباً ${booking.studentName || 'طالبنا'}،`,
+      '',
+      byOwner
+        ? 'قام معهد المعرفة بحجز محاضرة لك.'
+        : 'تم تأكيد حجز محاضرتك في معهد المعرفة.',
+      '',
+      `الموعد: ${when}`,
+      `المدة: ${hours} ساعة`,
+      booking.note ? `ملاحظة: ${booking.note}` : '',
+      '',
+      'راجع صفحة «مواعيدي» في الموقع.',
+      'إذا لم ترد هذه المحاضرة، يمكنك إلغاء الحجز من «مواعيدي».',
+      '',
+      'معهد المعرفة',
+    ].filter(Boolean).join('\n'),
+  };
+}
+
+async function sendStudentMail(to, subject, message) {
+  const email = String(to || '').trim();
+  if (!email.includes('@')) return false;
+  return postMail(email, subject, message);
 }
 
 async function postMail(to, subject, message) {
@@ -112,4 +143,10 @@ async function sendReminderEmails(job) {
   return { sent };
 }
 
-module.exports = { buildReminderMail, sendReminderEmails };
+module.exports = {
+  buildReminderMail,
+  sendReminderEmails,
+  buildBookingConfirmMail,
+  sendStudentMail,
+  postMail,
+};

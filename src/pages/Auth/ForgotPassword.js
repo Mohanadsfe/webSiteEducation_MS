@@ -4,6 +4,7 @@ import {
   Alert, CircularProgress, Link
 } from '@mui/material';
 import { Email as EmailIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
+import { InputAdornment } from '@mui/material';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../services/FirebaseService';
 import { useNavigate } from 'react-router-dom';
@@ -149,7 +150,9 @@ function ForgotPassword() {
             className="forgot-password-text-field"
             InputProps={{
               endAdornment: (
-                <EmailIcon sx={{ color: 'action.active', mr: 1 }} />
+                <InputAdornment position="end">
+                  <EmailIcon sx={{ color: 'action.active' }} />
+                </InputAdornment>
               ),
             }}
             sx={{ mb: 3 }}

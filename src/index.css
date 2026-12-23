@@ -39,3 +39,12 @@ code {
     radial-gradient(900px 420px at 90% 0%, rgba(26, 155, 142, 0.16), transparent 50%),
     var(--ms-bg);
 }
+
+body.has-student-dock {
+  padding-bottom: 84px;
+}
+
+.page-shell {
+  min-height: calc(100vh - 64px);
+  padding: 20px 0 40px;
+}

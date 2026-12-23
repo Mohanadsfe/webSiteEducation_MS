@@ -6,19 +6,18 @@ import HomeIcon from '@mui/icons-material/Home';
 import PersonIcon from '@mui/icons-material/Person';
 import MessageIcon from '@mui/icons-material/Message';
 import Instagram from '@mui/icons-material/Instagram';
+import PageHero from '../../components/common/PageHero';
 import './ContactUs.css';
 
 const ContactUs = () => {
   return (
     <div className="contact-us" dir="rtl">
       <Container maxWidth="md" className="contact-us-container">
-        <Typography variant="h3" align="center" gutterBottom sx={{ fontWeight: 800 }}>
-          تواصل معنا
-        </Typography>
-
-        <Typography variant="body1" align="center" paragraph>
-          يسعدنا تواصلك دائماً. اكتب لنا سؤالك أو اقتراحك وسنرد عليك في أقرب وقت.
-        </Typography>
+        <PageHero
+          icon={<EmailIcon />}
+          title="تواصل معنا"
+          subtitle="اكتب سؤالك أو تواصل عبر واتساب، وسنرد في أقرب وقت."
+        />
 
         <Paper elevation={3} className="contact-form-paper">
           <form noValidate autoComplete="off">

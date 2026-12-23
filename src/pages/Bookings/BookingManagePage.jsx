@@ -37,6 +37,7 @@ import {
 import { isOwnerAdminEmail } from '../../constants/admin';
 import { useLanguage } from '../../context/LanguageContext';
 import NotificationService from '../../services/NotificationService';
+import { notifyBookingCreated } from '../../services/BookingNotifyService';
 import { sendStudentNotice, sendNoticeToAllStudents, noticeErrorText } from '../../services/SmsService';
 import {
   buildStudentLectureReminderMessage,
@@ -350,7 +351,7 @@ export default function BookingManagePage() {
     try {
       const next = await BookingSettingsService.saveSettings(settings, actorUid);
       setSettings(next);
-      setOk(t('تم حفظ ساعات العمل', 'שעות העבודה נשמרו'));
+      setOk(t('تم الحفظ', 'נשמר'));
     } catch (e) {
       setError(e.message || t('فشل حفظ الساعات', 'שמירת השעות נכשלה'));
     } finally {
@@ -567,18 +568,22 @@ export default function BookingManagePage() {
         assignedByOwner: true,
       });
 
-      // Notify student (email) + open WhatsApp to that student
       try {
-        await NotificationService.notifyStudentOwnerAssignedBooking({
-          id: created.id,
-          studentName,
-          studentEmail: student.email || '',
-          date: start.format('YYYY-MM-DD HH:mm'),
-          duration: Number(addForm.duration) || 1,
-          note: addForm.note || '',
-        });
+        await notifyBookingCreated(created.id);
       } catch (e) {
         console.warn('student assign notify', e);
+        try {
+          await NotificationService.notifyStudentOwnerAssignedBooking({
+            id: created.id,
+            studentName,
+            studentEmail: student.email || '',
+            date: start.format('YYYY-MM-DD HH:mm'),
+            duration: Number(addForm.duration) || 1,
+            note: addForm.note || '',
+          });
+        } catch (mailErr) {
+          console.warn('student assign email', mailErr);
+        }
       }
 
       const whenLabel = start.format('YYYY-MM-DD HH:mm');
@@ -669,15 +674,16 @@ export default function BookingManagePage() {
       const result = await sendNoticeToAllStudents(text);
       const pushed = Number(result?.pushed || 0);
       const sent = Number(result?.sent || 0);
-      if (pushed > 0) {
+      const emailed = Number(result?.emailed || 0);
+      if (emailed > 0 || pushed > 0) {
         setOk(t(
-          `وصل الإشعار إلى ${pushed} جهاز، من ${sent} طالب.`,
-          `ההתראה הגיעה ל-${pushed} מכשירים, מתוך ${sent} תלמידים.`
+          `أُرسل البريد إلى ${emailed} طالب، ووصل الإشعار إلى ${pushed} جهاز.`,
+          `המייל נשלח ל-${emailed} תלמידים, וההתראה הגיעה ל-${pushed} מכשירים.`
         ));
       } else {
         setNoticeWarn(t(
-          `حُفظ الإشعار لـ ${sent} طالب داخل الموقع، ولم يصل إلى أي هاتف. يصل بعد أن يضغط الطالب قبول عندما يطلب الموقع الرسائل.`,
-          `ההתראה נשמרה באתר עבור ${sent} תלמידים, ולא הגיעה לאף טלפון. תגיע אחרי שהתלמיד יאשר את ההודעות באתר.`
+          `حُفظ الإشعار لـ ${sent} طالب داخل الموقع، ولم يصل البريد أو الهاتف.`,
+          `ההתראה נשמרה באתר עבור ${sent} תלמידים, והמייל או הטלפון לא הגיעו.`
         ));
       }
       setSmsText('');
@@ -821,7 +827,7 @@ export default function BookingManagePage() {
           onClick={() => setPanel((v) => (v === 'hours' ? '' : 'hours'))}
           sx={{ fontWeight: 800, borderRadius: 2 }}
         >
-          {t('ساعات العمل والإغلاق', 'שעות עבודה וחסימה')}
+          {t('إغلاق أيام وساعات', 'חסימת ימים ושעות')}
         </Button>
         <Button
           variant={panel === 'add' ? 'contained' : 'outlined'}
@@ -836,9 +842,16 @@ export default function BookingManagePage() {
             onClick={() => setPanel((v) => (v === 'notice' ? '' : 'notice'))}
             sx={{ fontWeight: 800, borderRadius: 2 }}
           >
-            {t('إشعار', 'התראה')}
+            {t('رسالة لكل الطلاب', 'הודעה לכל התלמידים')}
           </Button>
         )}
+        <Button
+          variant={panel === 'site' ? 'contained' : 'outlined'}
+          onClick={() => setPanel((v) => (v === 'site' ? '' : 'site'))}
+          sx={{ fontWeight: 800, borderRadius: 2 }}
+        >
+          {t('رسالة تظهر في الموقع', 'הודעה באתר')}
+        </Button>
       </Stack>
 
       {error && (
@@ -1543,8 +1556,8 @@ export default function BookingManagePage() {
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t(
-            'المالك فقط: اكتب الرسالة، ثم أرسلها لطالب واحد أو لكل الطلاب بضغطة. تصل داخل الموقع، وعلى الجهاز إذا سمح الطالب بالإشعارات.',
-            'הבעלים בלבד: כתבו הודעה, ואז שלחו לתלמיד אחד או לכל התלמידים בלחיצה. מגיעה באתר, ובמכשיר אם התלמיד אישר התראות.'
+            'المالك فقط: اكتب الرسالة، ثم أرسلها لطالب واحد أو لكل الطلاب بضغطة. تصل إلى بريد كل طالب، وداخل الموقع.',
+            'הבעלים בלבד: כתבו הודעה, ואז שלחו לתלמיד אחד או לכל התלמידים בלחיצה. מגיעה למייל של כל תלמיד ובאתר.'
           )}
         </Typography>
         <Stack spacing={1.5}>
@@ -1593,13 +1606,54 @@ export default function BookingManagePage() {
               onClick={sendAllNotices}
               sx={{ fontWeight: 900 }}
             >
-              {t(`إرسال لكل الطلاب (${students.length})`, `שליחה לכל התלמידים (${students.length})`)}
+              {t(`إرسال البريد لكل الطلاب (${students.length})`, `שליחת מייל לכל התלמידים (${students.length})`)}
             </Button>
           </Stack>
         </Stack>
       </Paper>
       </Collapse>
       )}
+
+      <Collapse in={panel === 'site'}>
+        <Paper sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+          <Typography fontWeight={900} sx={{ mb: 0.5 }}>
+            {t('رسالة تظهر للطلاب فور فتح الموقع', 'הודעה שמופיעה לתלמידים מיד עם פתיחת האתר')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {t(
+              'تظهر أعلى الصفحات، وتظهر أيضاً تحت جدول الحجز.',
+              'מופיעה בראש הדפים, וגם מתחת ללוח ההזמנות.'
+            )}
+          </Typography>
+          <TextField
+            label={t('الرسالة بالعربية', 'ההודעה בערבית')}
+            value={settings.noteAr || ''}
+            onChange={(e) => setSettings((s) => ({ ...s, noteAr: e.target.value }))}
+            fullWidth
+            multiline
+            minRows={2}
+            sx={{ mb: 1.5 }}
+          />
+          <TextField
+            label={t('الرسالة بالعبرية', 'ההודעה בעברית')}
+            value={settings.noteHe || ''}
+            onChange={(e) => setSettings((s) => ({ ...s, noteHe: e.target.value }))}
+            fullWidth
+            multiline
+            minRows={2}
+            sx={{ mb: 1.5 }}
+          />
+          <Button
+            variant="contained"
+            startIcon={savingHours ? <CircularProgress size={16} color="inherit" /> : <Save />}
+            onClick={saveHours}
+            disabled={savingHours}
+            sx={{ fontWeight: 900 }}
+          >
+            {t('حفظ الرسالة', 'שמירת ההודעה')}
+          </Button>
+        </Paper>
+      </Collapse>
 
       {/* Bookings search + pretty cards */}
       <Paper

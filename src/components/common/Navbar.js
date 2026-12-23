@@ -4,7 +4,7 @@ import { MenuBook, EventNote, AutoAwesome, Menu as MenuIcon } from '@mui/icons-m
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { auth, db } from '../../services/FirebaseService';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, onSnapshot, collection } from 'firebase/firestore';
+import { doc, onSnapshot, collection } from 'firebase/firestore';
 import StudentExamsDialog from './StudentExamsDialog';
 import ExamsService from '../../services/ExamsService';
 import WhatsNewService, { countUnseenCourses, getSeenAt } from '../../services/WhatsNewService';
@@ -84,36 +84,40 @@ function Navbar() {
 
   useEffect(() => {
     let unsubExams = () => {};
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let unsubProfile = () => {};
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
       unsubExams();
       unsubExams = () => {};
+      unsubProfile();
+      unsubProfile = () => {};
       if (user) {
         setIsLoggedIn(true);
         setUserId(user.uid);
         setUserEmail(user.email || '');
-        const userRef = doc(db, 'users', user.uid);
-        const snap = await getDoc(userRef);
-        if (snap.exists()) {
-          const u = snap.data();
-          setUserName(`${u.firstName || ''} ${u.lastName || ''}`.trim() || 'مستخدم');
-          setRole(u.role || '');
-          setUserEmail(u.email || user.email || '');
-          if (u.role === 'student') {
-            unsubExams = ExamsService.listenStudentExams(user.uid, (list) => {
-              const count = list.filter((e) => {
-                const days = ExamsService.daysUntil(e.examDate);
-                return days !== null && days >= 0;
-              }).length;
-              setUpcomingExams(count);
-            });
+        unsubProfile = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+          if (snap.exists()) {
+            const u = snap.data();
+            setUserName(`${u.firstName || ''} ${u.lastName || ''}`.trim() || 'مستخدم');
+            setRole(u.role || '');
+            setUserEmail(u.email || user.email || '');
+            unsubExams();
+            if (u.role === 'student') {
+              unsubExams = ExamsService.listenStudentExams(user.uid, (list) => {
+                const count = list.filter((e) => {
+                  const days = ExamsService.daysUntil(e.examDate);
+                  return days !== null && days >= 0;
+                }).length;
+                setUpcomingExams(count);
+              });
+            } else {
+              setUpcomingExams(0);
+            }
           } else {
+            setUserName('مستخدم');
+            setRole('');
             setUpcomingExams(0);
           }
-        } else {
-          setUserName('مستخدم');
-          setRole('');
-          setUpcomingExams(0);
-        }
+        });
       } else {
         setIsLoggedIn(false);
         setUserName('');
@@ -126,6 +130,7 @@ function Navbar() {
     return () => {
       unsubscribe();
       unsubExams();
+      unsubProfile();
     };
   }, []);
 
@@ -341,6 +346,17 @@ function Navbar() {
               <Button
                 color="inherit"
                 component={Link}
+                to="/#book"
+                sx={{ px: 2, bgcolor: 'rgba(255,255,255,0.22)', '&:hover': { bgcolor: 'rgba(255,255,255,0.32)' }, fontWeight: 900 }}
+              >
+                {t('احجز', 'הזמנה')}
+              </Button>
+            )}
+
+            {isLoggedIn && (
+              <Button
+                color="inherit"
+                component={Link}
                 to="/my-bookings"
                 sx={{ px: 2, bgcolor: 'rgba(255,255,255,0.14)', '&:hover': { bgcolor: 'rgba(255,255,255,0.22)' }, fontWeight: 800 }}
               >
@@ -469,13 +485,14 @@ function Navbar() {
         </Typography>
         {[
           ['/', t('الصفحة الرئيسية', 'דף הבית')],
+          ['/#book', t('احجز موعد', 'הזמנת תור')],
           ['/bundles', t('الرزمات', 'חבילות')],
           ['/courses', t('الدورات', 'קורסים')],
           ['/my-bookings', t('مواعيدي', 'התורים שלי')],
           ['/contact', t('اتصل بنا', 'צור קשר')],
           ['/about', t('من نحن؟', 'מי אנחנו?')],
           ['/me#settings', t('اعدادات', 'הגדרות')],
-        ].filter((item) => item[0] !== '/my-bookings' && item[0] !== '/me#settings' ? true : isLoggedIn).map(([to, label]) => (
+        ].filter((item) => !['/my-bookings', '/me#settings', '/#book'].includes(item[0]) ? true : isLoggedIn).map(([to, label]) => (
           <Button key={to} component={Link} to={to} onClick={() => setMenuOpen(false)} sx={{ justifyContent: 'flex-start', fontWeight: 800, color: '#0b3d5c' }}>
             {label}
           </Button>

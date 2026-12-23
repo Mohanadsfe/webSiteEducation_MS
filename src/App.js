@@ -23,6 +23,8 @@ import ExamReminder from './components/common/ExamReminder';
 import BookingReminder from './components/common/BookingReminder';
 import LecturePush from './components/common/LecturePush';
 import EnableBookingNotifications from './components/common/EnableBookingNotifications';
+import StudentDock from './components/common/StudentDock';
+import StudentSiteNotice from './components/common/StudentSiteNotice';
 import { LanguageProvider } from './context/LanguageContext';
 import theme from './theme';
 
@@ -34,10 +36,12 @@ function AppContent() {
   return (
     <>
       {!shouldHideNavbar && <Navbar />}
+      {!shouldHideNavbar && <StudentSiteNotice />}
       {!shouldHideNavbar && <ExamReminder />}
       {!shouldHideNavbar && <BookingReminder />}
       {!shouldHideNavbar && <LecturePush />}
       {!shouldHideNavbar && <EnableBookingNotifications />}
+      {!shouldHideNavbar && <StudentDock />}
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<LoginPage />} />

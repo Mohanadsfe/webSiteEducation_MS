@@ -69,6 +69,31 @@ export class UsersService {
     await updateDoc(userRef, data);
   }
 
+  /** The signed-in user updates her own name and phone. Role and email stay unchanged. */
+  static async updateOwnProfile({ firstName, lastName, phoneNumber }) {
+    const actor = auth.currentUser;
+    if (!actor) throw new Error('يجب تسجيل الدخول');
+    const first = String(firstName || '').trim();
+    const last = String(lastName || '').trim();
+    const phone = String(phoneNumber || '').trim();
+    if (!first || !last) throw new Error('اكتب الاسم الأول واسم العائلة');
+    if (phone) {
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 9 || digits.length > 15) {
+        throw new Error('رقم الهاتف غير صالح');
+      }
+    }
+    await updateDoc(doc(db, 'users', actor.uid), {
+      firstName: first,
+      lastName: last,
+      fullName: `${first} ${last}`.trim(),
+      phoneNumber: phone,
+      phone,
+      updatedAt: new Date(),
+    });
+    return { firstName: first, lastName: last, phoneNumber: phone };
+  }
+
   static async getAllStudents() {
     const q = query(collection(db, 'users'), where('role', '==', 'student'));
     const snap = await getDocs(q);

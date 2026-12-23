@@ -367,17 +367,36 @@ export default function TeacherDashboard() {
   }
 
   return (
-    <Container sx={{ py: 4 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ mb: 2 }} spacing={1}>
-        <Typography variant="h4" sx={{ fontWeight: 800, background: 'linear-gradient(90deg,#0d47a1,#1976d2,#42a5f5)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-          لوحة التحكم للمدرّس
-        </Typography>
-        <Button variant="contained" color="success" onClick={() => setConfirmPayOpen(true)}>
-          تأكيد دفع → منح ساعات/دورة
-        </Button>
-      </Stack>
+    <Container sx={{ py: 3, direction: 'rtl' }}>
+      <Box
+        sx={{
+          p: { xs: 2.25, sm: 3 },
+          mb: 2,
+          borderRadius: 3.5,
+          color: '#fff',
+          background: 'linear-gradient(120deg, #0b3d5c 0%, #1a6bb5 55%, #1a9b8e 100%)',
+        }}
+      >
+        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={1}>
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 900 }}>
+              لوحة التحكم للمدرّس
+            </Typography>
+            <Typography sx={{ opacity: 0.92, fontWeight: 600 }}>
+              الطلاب، المواعيد، والامتحانات في مكان واحد
+            </Typography>
+          </Box>
+          <Button
+            variant="contained"
+            onClick={() => setConfirmPayOpen(true)}
+            sx={{ bgcolor: '#fff', color: '#0b3d5c', fontWeight: 900, '&:hover': { bgcolor: '#e8f4ff' } }}
+          >
+            تأكيد دفع → منح ساعات/دورة
+          </Button>
+        </Stack>
+      </Box>
 
-      <Paper sx={{ p: 2 }}>
+      <Paper sx={{ p: 2, borderRadius: 3, border: '1px solid rgba(26,107,181,0.12)' }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
           <Tab label="المستخدمون والساعات" />
           <Tab label="المواعيد" />

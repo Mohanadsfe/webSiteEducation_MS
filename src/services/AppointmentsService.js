@@ -317,6 +317,22 @@ export class AppointmentsService {
     });
   }
 
+  /** Keep upcoming bookings on the student's current name and phone. */
+  static async syncStudentContact(studentId, { studentName, studentPhone }) {
+    if (!studentId) return 0;
+    const list = await this.listForStudent(studentId);
+    const closed = new Set(['cancelled', 'canceled', 'rejected', 'revoked']);
+    const upcoming = list.filter((row) => {
+      const status = String(row.status || '').toLowerCase();
+      return !closed.has(status);
+    });
+    await Promise.all(upcoming.map((row) => this.updateBooking(row.id, {
+      studentName: studentName || row.studentName || '',
+      studentPhone: studentPhone || '',
+    })));
+    return upcoming.length;
+  }
+
   static async markReminderSent(bookingId, kind) {
     let patch;
     if (kind === 'hours36') {
