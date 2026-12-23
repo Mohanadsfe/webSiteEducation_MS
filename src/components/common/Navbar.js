@@ -444,7 +444,7 @@ function Navbar() {
                 </Typography>
                 <Button
                   component={Link}
-                  to="/me#settings"
+                  to="/settings"
                   size="small"
                   sx={{
                     fontWeight: 900,
@@ -491,8 +491,8 @@ function Navbar() {
           ['/my-bookings', t('مواعيدي', 'התורים שלי')],
           ['/contact', t('اتصل بنا', 'צור קשר')],
           ['/about', t('من نحن؟', 'מי אנחנו?')],
-          ['/me#settings', t('اعدادات', 'הגדרות')],
-        ].filter((item) => !['/my-bookings', '/me#settings', '/#book'].includes(item[0]) ? true : isLoggedIn).map(([to, label]) => (
+          ['/settings', t('اعدادات', 'הגדרות')],
+        ].filter((item) => !['/my-bookings', '/settings', '/#book'].includes(item[0]) ? true : isLoggedIn).map(([to, label]) => (
           <Button key={to} component={Link} to={to} onClick={() => setMenuOpen(false)} sx={{ justifyContent: 'flex-start', fontWeight: 800, color: '#0b3d5c' }}>
             {label}
           </Button>

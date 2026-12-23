@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, CircularProgress, Stack, TextField, Typography,
 } from '@mui/material';
-import { Save } from '@mui/icons-material';
+import { Phone, Save } from '@mui/icons-material';
 import { auth } from '../../services/FirebaseService';
 import UsersService from '../../services/UsersService';
 import AppointmentsService from '../../services/AppointmentsService';
@@ -63,9 +63,9 @@ export default function ProfileEditor() {
         console.warn('profile booking contact sync', syncErr);
       }
       setForm(saved);
-      setOk(t('تم حفظ بيانات الملف ورقم الهاتف.', 'פרטי הפרופיל ומספר הטלפון נשמרו.'));
+      setOk(t('تم حفظ رقم الهاتف وبيانات الملف.', 'מספר הטלפון ופרטי הפרופיל נשמרו.'));
     } catch (e) {
-      setError(e.message || t('فشل حفظ الملف', 'שמירת הפרופיל נכשלה'));
+      setError(e.message || t('فشل حفظ رقم الهاتف', 'שמירת מספר הטלפון נכשלה'));
     } finally {
       setSaving(false);
     }
@@ -80,17 +80,29 @@ export default function ProfileEditor() {
   }
 
   return (
-    <Box sx={{ mb: 2.5 }}>
-      <Typography variant="h6" sx={{ fontWeight: 900, mb: 0.5 }}>
-        {t('بيانات الملف', 'פרטי הפרופיל')}
-      </Typography>
+    <Box id="phone" sx={{ mb: 2.5 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+        <Phone color="primary" />
+        <Typography variant="h6" sx={{ fontWeight: 900 }}>
+          {t('تحديث رقم الهاتف', 'עדכון מספר טלפון')}
+        </Typography>
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
         {t(
-          'يمكنك تحديث الاسم ورقم الهاتف. البريد يبقى كما هو لأنه حساب الدخول. الرقم يُستخدم للحجز وللرسائل.',
-          'אפשר לעדכן שם ומספר טלפון. האימייל נשאר כי הוא חשבון הכניסה. המספר משמש להזמנה ולהודעות.'
+          'اكتبي رقم الهاتف الجديد ثم احفظي. الرقم يُستخدم للحجز ولرسائل SMS. يمكن أيضاً تحديث الاسم. البريد يبقى كما هو.',
+          'כתבו את מספר הטלפון החדש ואז שמרו. המספר משמש להזמנה ול-SMS. אפשר גם לעדכן שם. האימייל נשאר.'
         )}
       </Typography>
       <Stack spacing={1.5}>
+        <TextField
+          label={t('رقم الهاتف', 'מספר טלפון')}
+          type="tel"
+          value={form.phoneNumber}
+          onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))}
+          helperText={t('مثال: 0548010225', 'לדוגמה: 0548010225')}
+          fullWidth
+          autoComplete="tel"
+        />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
           <TextField
             label={t('الاسم الأول', 'שם פרטי')}
@@ -106,14 +118,6 @@ export default function ProfileEditor() {
           />
         </Stack>
         <TextField
-          label={t('رقم الهاتف', 'מספר טלפון')}
-          type="tel"
-          value={form.phoneNumber}
-          onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))}
-          helperText={t('مثال: 0548010225', 'לדוגמה: 0548010225')}
-          fullWidth
-        />
-        <TextField
           label={t('البريد الإلكتروني', 'אימייל')}
           value={email}
           fullWidth
@@ -128,7 +132,7 @@ export default function ProfileEditor() {
           disabled={saving}
           sx={{ fontWeight: 900, alignSelf: 'flex-start' }}
         >
-          {t('حفظ بيانات الملف', 'שמירת פרטי הפרופיל')}
+          {t('حفظ رقم الهاتف', 'שמירת מספר הטלפון')}
         </Button>
       </Stack>
     </Box>

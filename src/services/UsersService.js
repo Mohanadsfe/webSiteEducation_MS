@@ -73,15 +73,14 @@ export class UsersService {
   static async updateOwnProfile({ firstName, lastName, phoneNumber }) {
     const actor = auth.currentUser;
     if (!actor) throw new Error('يجب تسجيل الدخول');
-    const first = String(firstName || '').trim();
-    const last = String(lastName || '').trim();
+    const current = await UsersService.getUser(actor.uid);
+    const first = String(firstName || current?.firstName || '').trim();
+    const last = String(lastName || current?.lastName || '').trim();
     const phone = String(phoneNumber || '').trim();
-    if (!first || !last) throw new Error('اكتب الاسم الأول واسم العائلة');
-    if (phone) {
-      const digits = phone.replace(/\D/g, '');
-      if (digits.length < 9 || digits.length > 15) {
-        throw new Error('رقم الهاتف غير صالح');
-      }
+    if (!phone) throw new Error('اكتب رقم الهاتف');
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 9 || digits.length > 15) {
+      throw new Error('رقم الهاتف غير صالح');
     }
     await updateDoc(doc(db, 'users', actor.uid), {
       firstName: first,

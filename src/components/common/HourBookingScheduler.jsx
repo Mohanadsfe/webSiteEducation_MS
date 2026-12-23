@@ -506,11 +506,11 @@ export default function HourBookingScheduler() {
           </Typography>
           <Button
             component={RouterLink}
-            to="/me#settings"
+            to="/settings"
             size="small"
             sx={{ fontWeight: 800 }}
           >
-            {t('تحديث الملف والهاتف', 'עדכון פרופיל וטלפון')}
+            {t('اعدادات', 'הגדרות')}
           </Button>
         </Stack>
 

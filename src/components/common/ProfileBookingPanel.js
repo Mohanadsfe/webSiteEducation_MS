@@ -178,7 +178,7 @@ export default function ProfileBookingPanel({
       </Stack>
       <Button
         component={RouterLink}
-        to="/me#settings"
+        to="/settings"
         size="small"
         sx={{ fontWeight: 800, mb: 1.5 }}
       >

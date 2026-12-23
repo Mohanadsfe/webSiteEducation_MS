@@ -17,6 +17,7 @@ import CourseDetail from './pages/Courses/CourseDetail';
 import LessonManagePage from './pages/Courses/LessonManagePage';
 import EnrollmentManagePage from './pages/Courses/EnrollmentManagePage';
 import MyBookingsPage from './pages/Bookings/MyBookingsPage';
+import SettingsPage from './pages/Settings/SettingsPage';
 import BookingManagePage from './pages/Bookings/BookingManagePage';
 import TeacherApprovals from './pages/Admin/TeacherApprovals';
 import ExamReminder from './components/common/ExamReminder';
@@ -58,6 +59,7 @@ function AppContent() {
         <Route path="/teacher" element={<TeacherDashboard />} />
         <Route path="/teacher-approvals" element={<TeacherApprovals />} />
         <Route path="/me" element={<StudentDashboard />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/my-bookings" element={<MyBookingsPage />} />
         <Route path="/booking-manage" element={<BookingManagePage />} />
       </Routes>

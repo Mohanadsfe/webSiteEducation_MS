@@ -388,7 +388,7 @@ function HomePage() {
                 <Button size="small" variant="outlined" onClick={() => navigate('/me')}>
                   {t('حسابي', 'החשבון שלי')}
                 </Button>
-                <Button size="small" variant="outlined" onClick={() => navigate('/me#settings')}>
+                <Button size="small" variant="outlined" onClick={() => navigate('/settings')}>
                   {t('اعدادات', 'הגדרות')}
                 </Button>
                 {track === 'bagrut' && (

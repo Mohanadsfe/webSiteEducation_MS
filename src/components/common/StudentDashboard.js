@@ -4,7 +4,7 @@ import {
   Container, Grid, Card, CardContent, Typography, LinearProgress,
   Chip, Box, Paper, Button, Stack
 } from '@mui/material';
-import { EventAvailable, EventNote, MenuBook } from '@mui/icons-material';
+import { EventAvailable, EventNote, MenuBook, Settings } from '@mui/icons-material';
 import PageHero from './PageHero';
 import { useLanguage } from '../../context/LanguageContext';
 import { auth, db } from '../../services/FirebaseService';
@@ -13,9 +13,7 @@ import {
   collection, query, where, onSnapshot, orderBy
 } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
-import DeleteMyAccount from './DeleteMyAccount';
-import EnableBookingNotifications from './EnableBookingNotifications';
-import ProfileEditor from './ProfileEditor';
+
 
 export default function StudentDashboard() {
   const { t } = useLanguage();
@@ -24,10 +22,10 @@ export default function StudentDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (window.location.hash === '#settings') {
-      document.getElementById('settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (window.location.hash === '#settings' || window.location.hash === '#phone') {
+      navigate('/settings');
     }
-  }, [me]);
+  }, [me, navigate]);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -95,6 +93,9 @@ export default function StudentDashboard() {
         <Button variant="outlined" startIcon={<MenuBook />} onClick={() => navigate('/courses')} sx={{ fontWeight: 800, bgcolor: '#fff' }}>
           {t('دوراتي', 'הקורסים שלי')}
         </Button>
+        <Button variant="outlined" startIcon={<Settings />} onClick={() => navigate('/settings')} sx={{ fontWeight: 800, bgcolor: '#fff' }}>
+          {t('اعدادات', 'הגדרות')}
+        </Button>
       </Stack>
 
       {enrollments.length === 0 ? (
@@ -156,11 +157,11 @@ export default function StudentDashboard() {
           {t('اعدادات', 'הגדרות')}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {t('حدّث الاسم ورقم الهاتف، أو احذف الحساب.', 'עדכנו שם ומספר טלפון, או מחקו את החשבון.')}
+          {t('حدّثي رقم الهاتف من صفحة الاعدادات.', 'עדכנו את מספר הטלפון מדף ההגדרות.')}
         </Typography>
-        <ProfileEditor />
-        <EnableBookingNotifications variant="settings" />
-        <DeleteMyAccount />
+        <Button variant="contained" onClick={() => navigate('/settings')} sx={{ fontWeight: 900 }}>
+          {t('فتح صفحة الاعدادات', 'פתיחת דף ההגדרות')}
+        </Button>
       </Paper>
     </Container>
   );
