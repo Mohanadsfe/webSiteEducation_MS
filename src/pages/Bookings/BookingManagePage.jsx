@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Container, Typography, Box, Paper, Stack, Button, TextField, Chip, Alert,
-  CircularProgress, Divider, MenuItem, IconButton, Checkbox, FormControlLabel, FormGroup,
+  CircularProgress, Divider, MenuItem, IconButton, Checkbox, FormControlLabel, Collapse,
   InputAdornment, ToggleButton, ToggleButtonGroup, Autocomplete, Dialog, DialogTitle,
   DialogContent, DialogActions
 } from '@mui/material';
 import {
   ArrowBack, Save, Delete, PersonAdd, Refresh, EventBusy,
-  Search, Email, Phone, AccessTime, CalendarMonth, Person, WhatsApp, Notifications, SwapHoriz
+  Search, AccessTime, CalendarMonth, Person, WhatsApp, Notifications, SwapHoriz
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -18,6 +18,7 @@ import AppointmentsService, {
   parseAppointmentStart,
   slotConflicts,
   daysUntilExpiry,
+  isCancelledAppointment,
 } from '../../services/AppointmentsService';
 import BookingSettingsService, {
   DEFAULT_BOOKING_SETTINGS,
@@ -37,7 +38,6 @@ import { isOwnerAdminEmail } from '../../constants/admin';
 import { useLanguage } from '../../context/LanguageContext';
 import NotificationService from '../../services/NotificationService';
 import { sendStudentNotice, sendNoticeToAllStudents, noticeErrorText } from '../../services/SmsService';
-import BookingCancelPolicy from '../../components/common/BookingCancelPolicy';
 import StudentBookingCounts from '../../components/common/StudentBookingCounts';
 import { bookingStats } from '../../services/bookingStats';
 import {
@@ -74,6 +74,7 @@ export default function BookingManagePage() {
   const [filter, setFilter] = useState('');
   const [timeFilter, setTimeFilter] = useState('upcoming');
   const [dayView, setDayView] = useState(''); // YYYY-MM-DD — show all bookings that day
+  const [panel, setPanel] = useState('');
   const [actorUid, setActorUid] = useState('');
 
   const [addForm, setAddForm] = useState({
@@ -180,9 +181,14 @@ export default function BookingManagePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
+  const activeBookings = useMemo(
+    () => bookings.filter((b) => !isCancelledAppointment(b)),
+    [bookings]
+  );
+
   const bookingsByDay = useMemo(() => {
     const map = new Map();
-    bookings.forEach((b) => {
+    activeBookings.forEach((b) => {
       const start = parseAppointmentStart(b);
       const key = start ? start.format('YYYY-MM-DD') : b.dateKey;
       if (!key) return;
@@ -198,21 +204,37 @@ export default function BookingManagePage() {
       });
     });
     return map;
-  }, [bookings]);
+  }, [activeBookings]);
 
-  const daysWithBookings = useMemo(() => {
-    return [...bookingsByDay.keys()].sort((a, b) => a.localeCompare(b));
-  }, [bookingsByDay]);
+  const studentRows = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return [];
+    const map = new Map();
+    bookings.forEach((booking) => {
+      const key = booking.studentId || booking.studentEmail || booking.id;
+      const student = students.find((s) => s.id === booking.studentId);
+      const fullName = student
+        ? `${student.firstName || ''} ${student.lastName || ''}`.trim()
+        : '';
+      const name = fullName || booking.studentName || booking.studentEmail || key;
+      const hay = `${name} ${booking.studentEmail || ''} ${student?.email || ''}`.toLowerCase();
+      if (!hay.includes(q)) return;
+      if (!map.has(key)) map.set(key, { name, list: [] });
+      map.get(key).list.push(booking);
+    });
+    return [...map.values()];
+  }, [bookings, students, filter]);
 
   const filteredBookings = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const now = dayjs();
-    let list = bookings;
+    if (!q && !dayView) return [];
+    let list = activeBookings;
 
     if (dayView) {
       list = bookingsByDay.get(dayView) || [];
     } else {
-      list = bookings.filter((b) => {
+      list = activeBookings.filter((b) => {
         const start = parseAppointmentStart(b);
         const isPast = start && start.isBefore(now);
         if (timeFilter === 'upcoming' && isPast) return false;
@@ -244,19 +266,19 @@ export default function BookingManagePage() {
         .toLowerCase();
       return hay.includes(q) || q.split(/\s+/).every((tok) => hay.includes(tok));
     });
-  }, [bookings, bookingsByDay, filter, timeFilter, dayView, students]);
+  }, [activeBookings, bookingsByDay, filter, timeFilter, dayView, students]);
 
   const searchCounts = useMemo(() => {
     const now = dayjs();
     let upcoming = 0;
     let past = 0;
-    bookings.forEach((b) => {
+    activeBookings.forEach((b) => {
       const start = parseAppointmentStart(b);
       if (start && start.isBefore(now)) past += 1;
       else upcoming += 1;
     });
-    return { all: bookings.length, upcoming, past };
-  }, [bookings]);
+    return { all: activeBookings.length, upcoming, past };
+  }, [activeBookings]);
 
   const openDayView = (dateStr) => {
     if (!dateStr) return;
@@ -769,7 +791,16 @@ export default function BookingManagePage() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4, direction: 'rtl' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        direction: 'rtl',
+        background:
+          'radial-gradient(900px 420px at 100% -10%, rgba(26,107,181,0.14), transparent 55%), linear-gradient(180deg, #eef4f8 0%, #ffffff 42%)',
+        pb: 6,
+      }}
+    >
+    <Container maxWidth="md" sx={{ py: 3 }}>
       <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} sx={{ fontWeight: 800 }}>
           {t('العودة', 'חזרה')}
@@ -787,40 +818,49 @@ export default function BookingManagePage() {
         </Button>
       </Stack>
 
-      <Typography variant="h4" sx={{ fontWeight: 900, mb: 1 }}>
-        {t('إدارة الحجوزات وساعات العمل', 'ניהול הזמנות ושעות עבודה')}
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        {t(
-          'حدّد ساعات كل يوم، أغلق أياماً أو ساعات، واحجز لطالب محدد، وأدر الحجوزات.',
-          'הגדירו שעות לכל יום, חסמו ימים או שעות, הזמינו לתלמיד ספציפי, ונהלו הזמנות.'
-        )}
-      </Typography>
-
-      <Box sx={{ mb: 2 }}>
-        <BookingCancelPolicy dense />
+      <Box
+        sx={{
+          p: { xs: 2, sm: 2.5 },
+          mb: 2,
+          borderRadius: 3.5,
+          color: '#fff',
+          background: 'linear-gradient(120deg, #0b3d5c 0%, #1a6bb5 55%, #1a9b8e 100%)',
+          boxShadow: '0 16px 40px rgba(11, 61, 92, 0.18)',
+        }}
+      >
+        <Typography variant="h5" sx={{ fontWeight: 900, mb: 0.5 }}>
+          {t('إدارة الحجوزات', 'ניהול הזמנות')}
+        </Typography>
+        <Typography sx={{ fontWeight: 700, opacity: 0.92 }}>
+          {t('ابحث باسم الطالب لعرض تفاصيله. باقي الإعدادات مخفية حتى تفتحها.', 'חפשו לפי שם התלמיד כדי לראות את הפרטים. שאר ההגדרות מוסתרות עד שתפתחו אותן.')}
+        </Typography>
       </Box>
 
-      {bookings.length > 0 && (
-        <Stack spacing={1} sx={{ mb: 2 }}>
-          <Typography fontWeight={900}>
-            {t('عداد كل طالب', 'מונה לכל תלמיד')}
-          </Typography>
-          {[...bookings.reduce((map, booking) => {
-            const key = booking.studentId || booking.studentEmail || booking.id;
-            if (!map.has(key)) {
-              map.set(key, {
-                name: booking.studentName || booking.studentEmail || key,
-                list: [],
-              });
-            }
-            map.get(key).list.push(booking);
-            return map;
-          }, new Map()).values()].map((row) => (
-            <StudentBookingCounts key={row.name} name={row.name} stats={bookingStats(row.list)} />
-          ))}
-        </Stack>
-      )}
+      <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
+        <Button
+          variant={panel === 'hours' ? 'contained' : 'outlined'}
+          onClick={() => setPanel((v) => (v === 'hours' ? '' : 'hours'))}
+          sx={{ fontWeight: 800, borderRadius: 2 }}
+        >
+          {t('ساعات العمل والإغلاق', 'שעות עבודה וחסימה')}
+        </Button>
+        <Button
+          variant={panel === 'add' ? 'contained' : 'outlined'}
+          onClick={() => setPanel((v) => (v === 'add' ? '' : 'add'))}
+          sx={{ fontWeight: 800, borderRadius: 2 }}
+        >
+          {t('حجز لطالب', 'הזמנה לתלמיד')}
+        </Button>
+        {isOwner && (
+          <Button
+            variant={panel === 'notice' ? 'contained' : 'outlined'}
+            onClick={() => setPanel((v) => (v === 'notice' ? '' : 'notice'))}
+            sx={{ fontWeight: 800, borderRadius: 2 }}
+          >
+            {t('إشعار', 'התראה')}
+          </Button>
+        )}
+      </Stack>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, textAlign: 'right' }} onClose={() => setError('')}>
@@ -839,6 +879,7 @@ export default function BookingManagePage() {
       )}
 
       {/* Working hours */}
+      <Collapse in={panel === 'hours'}>
       <Paper sx={{ p: 2.5, mb: 3, borderRadius: 3, border: '1px solid rgba(26,107,181,0.15)' }}>
         <Typography fontWeight={900} sx={{ mb: 0.5 }}>
           {t('ساعات العمل المتاحة للطلاب', 'שעות העבודה הפתוחות לתלמידים')}
@@ -1427,8 +1468,10 @@ export default function BookingManagePage() {
           )}
         </Stack>
       </Paper>
+      </Collapse>
 
       {/* Add booking */}
+      <Collapse in={panel === 'add'}>
       <Paper sx={{ p: 2.5, mb: 3, borderRadius: 3, border: '1px solid rgba(26,107,181,0.15)' }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
           <PersonAdd color="primary" />
@@ -1508,8 +1551,10 @@ export default function BookingManagePage() {
           </Button>
         </Stack>
       </Paper>
+      </Collapse>
 
       {isOwner && (
+      <Collapse in={panel === 'notice'}>
       <Paper sx={{ p: 2, mb: 2, borderRadius: 3 }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           <Notifications color="primary" />
@@ -1574,6 +1619,7 @@ export default function BookingManagePage() {
           </Stack>
         </Stack>
       </Paper>
+      </Collapse>
       )}
 
       {/* Bookings search + pretty cards */}
@@ -1595,8 +1641,8 @@ export default function BookingManagePage() {
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t(
-            'اكتب اسم الطالب أو Gmail — تظهر حجوزاته فوراً.',
-            'הקלידו שם או Gmail — ההזמנות יופיעו מיד.'
+            'اكتب اسم الطالب. التفاصيل والحجوزات تظهر بعد البحث فقط.',
+            'הקלידו את שם התלמיד. הפרטים וההזמנות יופיעו רק אחרי החיפוש.'
           )}
         </Typography>
 
@@ -1604,7 +1650,7 @@ export default function BookingManagePage() {
           fullWidth
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder={t('مثال: أحمد  أو  name@gmail.com', 'לדוגמה: אחמד או name@gmail.com')}
+          placeholder={t('اسم الطالب', 'שם התלמיד')}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -1628,6 +1674,14 @@ export default function BookingManagePage() {
             },
           }}
         />
+
+        {studentRows.length > 0 && (
+          <Stack spacing={1} sx={{ mb: 2 }}>
+            {studentRows.map((row) => (
+              <StudentBookingCounts key={row.name} name={row.name} stats={bookingStats(row.list)} />
+            ))}
+          </Stack>
+        )}
 
         {/* Day view — click a day to see all its bookings */}
         <Box
@@ -1676,32 +1730,6 @@ export default function BookingManagePage() {
             )}
           </Stack>
 
-          {daysWithBookings.length > 0 && (
-            <>
-              <Typography variant="caption" fontWeight={800} color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                {t('أيام فيها حجوزات — اضغط للعرض', 'ימים עם הזמנות — לחצו להצגה')}
-              </Typography>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                {daysWithBookings.map((d) => {
-                  const count = bookingsByDay.get(d)?.length || 0;
-                  const active = dayView === d;
-                  const isToday = d === dayjs().format('YYYY-MM-DD');
-                  return (
-                    <Chip
-                      key={d}
-                      clickable
-                      color={active ? 'primary' : isToday ? 'success' : 'default'}
-                      variant={active ? 'filled' : 'outlined'}
-                      label={`${d} · ${count}`}
-                      onClick={() => (active ? clearDayView() : openDayView(d))}
-                      sx={{ fontWeight: 800 }}
-                    />
-                  );
-                })}
-              </Stack>
-            </>
-          )}
-
           {dayView && (
             <Alert severity="info" sx={{ mt: 1.5, textAlign: 'right' }}>
               {t(
@@ -1712,7 +1740,7 @@ export default function BookingManagePage() {
           )}
         </Box>
 
-        {!dayView && (
+        {!dayView && filter.trim() && (
           <ToggleButtonGroup
             exclusive
             fullWidth
@@ -1743,22 +1771,19 @@ export default function BookingManagePage() {
           </ToggleButtonGroup>
         )}
 
+        {(dayView || filter.trim()) && (
         <Typography fontWeight={800} color="text.secondary" sx={{ mb: 1.5 }}>
           {dayView
             ? t(
               `حجوزات ${dayView}: ${filteredBookings.length}`,
               `הזמנות ${dayView}: ${filteredBookings.length}`
             )
-            : filter.trim()
-              ? t(
-                `نتائج البحث: ${filteredBookings.length}`,
-                `תוצאות חיפוש: ${filteredBookings.length}`
-              )
-              : t(
-                `عرض ${filteredBookings.length} حجز`,
-                `מוצגות ${filteredBookings.length} הזמנות`
-              )}
+            : t(
+              `نتائج البحث: ${filteredBookings.length}`,
+              `תוצאות חיפוש: ${filteredBookings.length}`
+            )}
         </Typography>
+        )}
 
         <Stack spacing={1.5}>
           {filteredBookings.map((b) => {
@@ -1841,20 +1866,6 @@ export default function BookingManagePage() {
                       </Stack>
 
                       <Stack spacing={0.35} sx={{ mt: 1 }}>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
-                          <Email sx={{ fontSize: 16, color: 'text.secondary' }} />
-                          <Typography variant="body2" color="text.secondary" fontWeight={700} noWrap>
-                            {b.studentEmail || '—'}
-                          </Typography>
-                        </Stack>
-                        {b.studentPhone ? (
-                          <Stack direction="row" spacing={0.75} alignItems="center">
-                            <Phone sx={{ fontSize: 16, color: 'text.secondary' }} />
-                            <Typography variant="body2" color="text.secondary" fontWeight={700}>
-                              {b.studentPhone}
-                            </Typography>
-                          </Stack>
-                        ) : null}
                         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
                           <Stack direction="row" spacing={0.5} alignItems="center">
                             <AccessTime sx={{ fontSize: 16, color: 'primary.main' }} />
@@ -1935,7 +1946,7 @@ export default function BookingManagePage() {
             );
           })}
 
-          {filteredBookings.length === 0 && (
+          {(dayView || filter.trim()) && filteredBookings.length === 0 && (
             <Box
               sx={{
                 py: 5,
@@ -1949,13 +1960,13 @@ export default function BookingManagePage() {
               <Person sx={{ fontSize: 40, color: 'primary.light', mb: 1 }} />
               <Typography fontWeight={900} sx={{ mb: 0.5 }}>
                 {filter.trim()
-                  ? t('لا نتائج لهذا الاسم / Gmail', 'אין תוצאות לשם / Gmail זה')
-                  : t('لا توجد حجوزات', 'אין הזמנות')}
+                  ? t('لا نتائج لهذا الاسم', 'אין תוצאות לשם זה')
+                  : t('لا توجد حجوزات في هذا اليوم', 'אין הזמנות ביום זה')}
               </Typography>
               <Typography color="text.secondary" variant="body2">
                 {filter.trim()
-                  ? t('جرّب اسماً أو بريداً آخر', 'נסו שם או אימייל אחר')
-                  : t('الحجوزات الجديدة ستظهر هنا', 'הזמנות חדשות יופיעו כאן')}
+                  ? t('جرّب اسماً آخر', 'נסו שם אחר')
+                  : t('اختر يوماً آخر أو ابحث باسم الطالب', 'בחרו יום אחר או חפשו לפי שם התלמיד')}
               </Typography>
             </Box>
           )}
@@ -2002,5 +2013,6 @@ export default function BookingManagePage() {
         </DialogActions>
       </Dialog>
     </Container>
+    </Box>
   );
 }

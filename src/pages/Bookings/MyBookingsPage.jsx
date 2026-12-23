@@ -12,6 +12,7 @@ import { auth } from '../../services/FirebaseService';
 import AppointmentsService, {
   BOOKING_RETENTION_DAYS,
   daysUntilExpiry,
+  isCancelledAppointment,
   parseAppointmentStart,
 } from '../../services/AppointmentsService';
 import CancelBookingButton from '../../components/common/CancelBookingButton';
@@ -38,11 +39,6 @@ function statusMeta(status, t) {
     color: '#0f766e',
     bg: 'rgba(26, 155, 142, 0.14)',
   };
-}
-
-function isCancelledBooking(booking) {
-  const status = String(booking?.status || '').toLowerCase();
-  return status === 'cancelled' || status === 'canceled' || status === 'rejected' || status === 'revoked';
 }
 
 function BookingCard({ booking, isOwner, t, onDelete, onCancelled }) {
@@ -247,8 +243,8 @@ export default function MyBookingsPage() {
   }, [navigate, t]);
 
   const listed = useMemo(
-    () => (isOwner ? bookings : bookings.filter((b) => !isCancelledBooking(b))),
-    [bookings, isOwner]
+    () => bookings.filter((b) => !isCancelledAppointment(b)),
+    [bookings]
   );
 
   const counts = useMemo(() => {

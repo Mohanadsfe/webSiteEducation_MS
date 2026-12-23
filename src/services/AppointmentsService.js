@@ -96,6 +96,14 @@ export function daysUntilExpiry(appt) {
   return Math.ceil((expiresMs - Date.now()) / (24 * 60 * 60 * 1000));
 }
 
+export function isCancelledAppointment(appt) {
+  const status = String(appt?.status || '').toLowerCase();
+  return status === 'cancelled'
+    || status === 'canceled'
+    || status === 'rejected'
+    || status === 'revoked';
+}
+
 export function isBlockingAppointment(appt) {
   if (isAppointmentExpired(appt)) return false;
   const status = String(appt?.status || '').toLowerCase();

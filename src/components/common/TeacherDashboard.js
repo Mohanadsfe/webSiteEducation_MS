@@ -13,6 +13,7 @@ import {
   addDoc, deleteDoc
 } from 'firebase/firestore'; // ESLint fix
 import UsersService from '../../services/UsersService';
+import { isCancelledAppointment } from '../../services/AppointmentsService';
 import ExamsService from '../../services/ExamsService';
 import ConfirmPaymentDialog from './ConfirmPaymentDialog';
 import { isOwnerAdminEmail } from '../../constants/admin';
@@ -151,11 +152,14 @@ export default function TeacherDashboard() {
   }, [perStudent, usersById]);
 
   const scheduledAppts = useMemo(
-    () => appointments.sort((a,b) => {
-      const ta = a.date?.toDate ? a.date.toDate() : new Date(a.date);
-      const tb = b.date?.toDate ? b.date.toDate() : new Date(b.date);
-      return tb - ta; // newest first
-    }),
+    () => appointments
+      .filter((a) => !isCancelledAppointment(a))
+      .slice()
+      .sort((a, b) => {
+        const ta = a.date?.toDate ? a.date.toDate() : new Date(a.date);
+        const tb = b.date?.toDate ? b.date.toDate() : new Date(b.date);
+        return tb - ta;
+      }),
     [appointments]
   );
 
