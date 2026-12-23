@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Container, Typography, Box, Paper, Stack, Button, TextField, Chip, Alert,
-  CircularProgress, Divider, MenuItem, IconButton, Checkbox, FormControlLabel, Collapse,
+  CircularProgress, Divider, IconButton, Checkbox, FormControlLabel, Collapse,
   InputAdornment, ToggleButton, ToggleButtonGroup, Autocomplete, Dialog, DialogTitle,
   DialogContent, DialogActions
 } from '@mui/material';
@@ -626,20 +626,26 @@ export default function BookingManagePage() {
     try {
       const result = await sendStudentNotice(studentId, text);
       const pushed = Number(result?.pushed || 0);
-      if (Number(result?.skipped || 0) > 0) {
+      const emailed = Number(result?.emailed || 0);
+      if (emailed > 0) {
+        setOk(t(
+          `أُرسلت الرسالة إلى بريد الطالب${pushed > 0 ? `، ووصل الإشعار إلى ${pushed} جهاز` : ''}.`,
+          `ההודעה נשלחה למייל של התלמיד${pushed > 0 ? `, וההתראה הגיעה ל-${pushed} מכשירים` : ''}.`
+        ));
+      } else if (Number(result?.skipped || 0) > 0) {
         setNoticeWarn(t(
-          'هذا الطالب ألغى استلام الرسائل.',
-          'תלמיד זה ביטל את קבלת ההודעות.'
+          'هذا الطالب ألغى استلام الرسائل داخل الموقع، ولم يصل البريد.',
+          'תלמיד זה ביטל את ההודעות באתר, והמייל לא הגיע.'
         ));
       } else if (pushed > 0) {
-        setOk(t(
-          `وصل الإشعار إلى ${pushed} جهاز.`,
-          `ההתראה הגיעה ל-${pushed} מכשירים.`
+        setNoticeWarn(t(
+          `وصل الإشعار إلى ${pushed} جهاز، ولم يصل البريد.`,
+          `ההתראה הגיעה ל-${pushed} מכשירים, והמייל לא הגיע.`
         ));
       } else {
         setNoticeWarn(t(
-          'لم يصل إلى هاتف الطالب. حُفظ داخل الموقع فقط. يصله على الجهاز بعد أن يضغط قبول عندما يطلب الموقع الرسائل.',
-          'לא הגיע לטלפון של התלמיד. נשמר באתר בלבד. יגיע למכשיר אחרי שיאשר את ההודעות באתר.'
+          'حُفظت الرسالة داخل الموقع، ولم يصل البريد.',
+          'ההודעה נשמרה באתר, והמייל לא הגיע.'
         ));
       }
       if (!bookingId) setSmsText('');
@@ -675,15 +681,15 @@ export default function BookingManagePage() {
       const pushed = Number(result?.pushed || 0);
       const sent = Number(result?.sent || 0);
       const emailed = Number(result?.emailed || 0);
-      if (emailed > 0 || pushed > 0) {
+      if (emailed > 0) {
         setOk(t(
           `أُرسل البريد إلى ${emailed} طالب، ووصل الإشعار إلى ${pushed} جهاز.`,
           `המייל נשלח ל-${emailed} תלמידים, וההתראה הגיעה ל-${pushed} מכשירים.`
         ));
       } else {
         setNoticeWarn(t(
-          `حُفظ الإشعار لـ ${sent} طالب داخل الموقع، ولم يصل البريد أو الهاتف.`,
-          `ההתראה נשמרה באתר עבור ${sent} תלמידים, והמייל או הטלפון לא הגיעו.`
+          `حُفظ الإشعار لـ ${sent} طالب داخل الموقع، ولم يصل البريد.`,
+          `ההתראה נשמרה באתר עבור ${sent} תלמידים, והמייל לא הגיע.`
         ));
       }
       setSmsText('');
@@ -871,7 +877,7 @@ export default function BookingManagePage() {
       )}
 
       {/* Working hours */}
-      <Collapse in={panel === 'hours'}>
+      <Collapse in={panel === 'hours'} unmountOnExit>
       <Paper sx={{ p: 2.5, mb: 3, borderRadius: 3, border: '1px solid rgba(26,107,181,0.15)' }}>
         <Typography fontWeight={900} sx={{ mb: 0.5 }}>
           {t('ساعات العمل المتاحة للطلاب', 'שעות העבודה הפתוחות לתלמידים')}
@@ -1463,7 +1469,7 @@ export default function BookingManagePage() {
       </Collapse>
 
       {/* Add booking */}
-      <Collapse in={panel === 'add'}>
+      <Collapse in={panel === 'add'} unmountOnExit>
       <Paper sx={{ p: 2.5, mb: 3, borderRadius: 3, border: '1px solid rgba(26,107,181,0.15)' }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
           <PersonAdd color="primary" />
@@ -1494,48 +1500,65 @@ export default function BookingManagePage() {
             renderInput={(params) => (
               <TextField
                 {...params}
+                name="ownerAddStudent"
                 label={t('اختر الطالب (اسم / Gmail)', 'בחרו תלמיד (שם / Gmail)')}
                 placeholder={t('ابحث…', 'חיפוש…')}
+                inputProps={{
+                  ...params.inputProps,
+                  name: 'ownerAddStudent',
+                }}
               />
             )}
             fullWidth
           />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
+              id="owner-add-date"
+              name="ownerAddDate"
               type="date"
               label={t('التاريخ', 'תאריך')}
               value={addForm.date}
               onChange={(e) => setAddForm((f) => ({ ...f, date: e.target.value }))}
               InputLabelProps={{ shrink: true }}
+              inputProps={{ name: 'ownerAddDate' }}
               fullWidth
             />
             <TextField
               select
+              id="owner-add-time"
+              name="ownerAddTime"
               label={t('الوقت', 'שעה')}
               value={addForm.time}
               onChange={(e) => setAddForm((f) => ({ ...f, time: e.target.value }))}
+              SelectProps={{ native: true }}
               fullWidth
             >
               {addFormSlotChoices.map((slot) => (
-                <MenuItem key={slot} value={slot}>{slot}</MenuItem>
+                <option key={slot} value={slot}>{slot}</option>
               ))}
             </TextField>
             <TextField
               select
+              id="owner-add-duration"
+              name="ownerAddDuration"
               label={t('المدة', 'משך')}
               value={addForm.duration}
               onChange={(e) => setAddForm((f) => ({ ...f, duration: Number(e.target.value) }))}
+              SelectProps={{ native: true }}
               sx={{ minWidth: 120 }}
             >
               {[1, 2].map((h) => (
-                <MenuItem key={h} value={h}>{h} {t('ساعة', 'שעות')}</MenuItem>
+                <option key={h} value={h}>{h} {t('ساعة', 'שעות')}</option>
               ))}
             </TextField>
           </Stack>
           <TextField
+            id="owner-add-note"
+            name="ownerAddNote"
             label={t('ملاحظة (اختياري)', 'הערה (רשות)')}
             value={addForm.note}
             onChange={(e) => setAddForm((f) => ({ ...f, note: e.target.value }))}
+            inputProps={{ name: 'ownerAddNote' }}
             fullWidth
           />
           <Button variant="contained" onClick={addOwnerBooking} sx={{ fontWeight: 900, alignSelf: 'flex-start' }}>
@@ -1546,7 +1569,7 @@ export default function BookingManagePage() {
       </Collapse>
 
       {isOwner && (
-      <Collapse in={panel === 'notice'}>
+      <Collapse in={panel === 'notice'} unmountOnExit>
       <Paper sx={{ p: 2, mb: 2, borderRadius: 3 }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           <Notifications color="primary" />
@@ -1556,8 +1579,8 @@ export default function BookingManagePage() {
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t(
-            'المالك فقط: اكتب الرسالة، ثم أرسلها لطالب واحد أو لكل الطلاب بضغطة. تصل إلى بريد كل طالب، وداخل الموقع.',
-            'הבעלים בלבד: כתבו הודעה, ואז שלחו לתלמיד אחד או לכל התלמידים בלחיצה. מגיעה למייל של כל תלמיד ובאתר.'
+            'المالك فقط: اكتب الرسالة، ثم أرسلها لطالب واحد أو لكل الطلاب بضغطة. تصل إلى بريد الطالب، وتظهر أيضاً داخل الموقع.',
+            'הבעלים בלבד: כתבו הודעה, ואז שלחו לתלמיד אחד או לכל התלמידים בלחיצה. מגיעה למייל של התלמיד וגם באתר.'
           )}
         </Typography>
         <Stack spacing={1.5}>
@@ -1570,8 +1593,13 @@ export default function BookingManagePage() {
             renderInput={(params) => (
               <TextField
                 {...params}
+                name="ownerNoticeStudent"
                 label={t('طالب واحد', 'תלמיד אחד')}
                 placeholder={t('اسم أو بريد', 'שם או אימייל')}
+                inputProps={{
+                  ...params.inputProps,
+                  name: 'ownerNoticeStudent',
+                }}
               />
             )}
           />
@@ -1581,13 +1609,15 @@ export default function BookingManagePage() {
             </Typography>
           )}
           <TextField
+            id="owner-notice-message"
+            name="ownerNoticeMessage"
             label={t('الرسالة', 'ההודעה')}
             value={smsText}
             onChange={(e) => setSmsText(e.target.value)}
             multiline
             minRows={2}
             fullWidth
-            inputProps={{ maxLength: 480 }}
+            inputProps={{ maxLength: 480, name: 'ownerNoticeMessage' }}
           />
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Button
@@ -1614,7 +1644,7 @@ export default function BookingManagePage() {
       </Collapse>
       )}
 
-      <Collapse in={panel === 'site'}>
+      <Collapse in={panel === 'site'} unmountOnExit>
         <Paper sx={{ p: 2, mb: 2, borderRadius: 3 }}>
           <Typography fontWeight={900} sx={{ mb: 0.5 }}>
             {t('رسالة تظهر للطلاب فور فتح الموقع', 'הודעה שמופיעה לתלמידים מיד עם פתיחת האתר')}
@@ -1626,18 +1656,24 @@ export default function BookingManagePage() {
             )}
           </Typography>
           <TextField
+            id="site-note-ar"
+            name="siteNoteAr"
             label={t('الرسالة بالعربية', 'ההודעה בערבית')}
             value={settings.noteAr || ''}
             onChange={(e) => setSettings((s) => ({ ...s, noteAr: e.target.value }))}
+            inputProps={{ name: 'siteNoteAr' }}
             fullWidth
             multiline
             minRows={2}
             sx={{ mb: 1.5 }}
           />
           <TextField
+            id="site-note-he"
+            name="siteNoteHe"
             label={t('الرسالة بالعبرية', 'ההודעה בעברית')}
             value={settings.noteHe || ''}
             onChange={(e) => setSettings((s) => ({ ...s, noteHe: e.target.value }))}
+            inputProps={{ name: 'siteNoteHe' }}
             fullWidth
             multiline
             minRows={2}
@@ -1680,10 +1716,14 @@ export default function BookingManagePage() {
         </Typography>
 
         <TextField
+          id="booking-student-search"
+          name="bookingStudentSearch"
           fullWidth
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
+          label={t('اسم الطالب', 'שם התלמיד')}
           placeholder={t('اسم الطالب', 'שם התלמיד')}
+          inputProps={{ name: 'bookingStudentSearch' }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -1734,11 +1774,14 @@ export default function BookingManagePage() {
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mb: 1.5 }}>
             <TextField
+              id="booking-day-view"
+              name="bookingDayView"
               type="date"
               label={t('التاريخ', 'תאריך')}
               value={dayView || dayjs().format('YYYY-MM-DD')}
               onChange={(e) => openDayView(e.target.value)}
               InputLabelProps={{ shrink: true }}
+              inputProps={{ name: 'bookingDayView' }}
               sx={{ minWidth: 180 }}
             />
             <Button

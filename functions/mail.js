@@ -1,7 +1,13 @@
+const dns = require('dns');
 const dayjs = require('dayjs');
 const { calendarLink } = require('./bookingPolicy');
 
+dns.setDefaultResultOrder('ipv4first');
+
 const OWNERS = ['safi89099@gmail.com', 'mohanadsfe@gmail.com'];
+const OWNER_MAILBOX = 'mohanadsfe@gmail.com';
+const SITE_URL = 'https://msacademic-c9f4c.web.app/booking-manage';
+const MAIL_TIMEOUT_MS = 90000;
 
 function studentBlock(job) {
   return [
@@ -107,23 +113,62 @@ async function sendStudentMail(to, subject, message) {
   return postMail(email, subject, message);
 }
 
-async function postMail(to, subject, message) {
-  const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
+/** Deliver the owner message to student inboxes through the already activated institute mailbox. */
+async function sendOwnerNoticeMail(studentEmails, subject, message) {
+  const emails = [...new Set(
+    (studentEmails || [])
+      .map((email) => String(email || '').trim().toLowerCase())
+      .filter((email) => email.includes('@') && !OWNERS.includes(email))
+  )];
+  let sent = 0;
+  let failed = 0;
+  const size = 40;
+  for (let i = 0; i < emails.length; i += size) {
+    const chunk = emails.slice(i, i + size);
+    const ok = await postMail(OWNER_MAILBOX, subject, message, chunk.join(','));
+    if (ok) sent += chunk.length;
+    else failed += chunk.length;
+  }
+  return { sent, failed, total: emails.length };
+}
+
+async function postMail(to, subject, message, cc) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MAIL_TIMEOUT_MS);
+  try {
+    const payload = {
       _subject: subject,
       name: 'معهد المعرفة',
-      email: 'mohanadsfe@gmail.com',
+      email: OWNER_MAILBOX,
       message,
       _captcha: 'false',
       _template: 'box',
-    }),
-  });
-  return res.ok;
+      _url: SITE_URL,
+    };
+    if (cc) payload._cc = cc;
+    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Referer: SITE_URL,
+        Origin: 'https://msacademic-c9f4c.web.app',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    const accepted = data && (data.success === true || data.success === 'true');
+    if (!accepted) {
+      console.error('Mail post rejected', String((data && data.message) || res.status).slice(0, 180));
+    }
+    return accepted;
+  } catch (e) {
+    console.error('Mail post failed', e.name || e.message || 'mail-failed');
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function sendReminderEmails(job) {
@@ -152,5 +197,6 @@ module.exports = {
   sendReminderEmails,
   buildBookingConfirmMail,
   sendStudentMail,
+  sendOwnerNoticeMail,
   postMail,
 };
