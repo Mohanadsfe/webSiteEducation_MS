@@ -3,15 +3,15 @@ import React, { useEffect, useState, useRef } from 'react';
 import {
   Container, Typography, Button,
   Box, Stack, Collapse, Card, CardContent,
-  IconButton, Paper
+  IconButton, Paper, Alert
 } from '@mui/material';
-import { Instagram, Payment, EventAvailable } from '@mui/icons-material';
+import { Instagram, Payment, EventAvailable, EventNote, MenuBook, Person } from '@mui/icons-material';
 import { auth, db } from '../../services/FirebaseService';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
-  doc, getDoc, collection, query, where, getDocs
+  doc, getDoc, collection, query, where, getDocs, onSnapshot
 } from 'firebase/firestore';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import StudentResultsGallery from '../../components/common/StudentResultsGallery';
 import AboutTypography from '../../components/common/AboutTypography';
 import HourBookingScheduler from '../../components/common/HourBookingScheduler';
@@ -30,16 +30,18 @@ function HomePage() {
   const [studentCourses, setStudentCourses] = useState([]);
 
   // Calendar visibility
-  const [showCalendar, setShowCalendar] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(true);
 
   // Opinions visibility (controlled by "تعرف أكثر")
   const [showInfo, setShowInfo] = useState(false);
+  const [siteNote, setSiteNote] = useState('');
 
   const navigate = useNavigate();
+  const location = useLocation();
   const calendarRef = useRef(null);
   const infoRef = useRef(null);
   const { track, trackConfig, setTrack, clearTrack, loading: trackLoading } = useStudyTrack();
-  const { t } = useLanguage();
+  const { t, isHe } = useLanguage();
 
   // ---------- Auth gate + role ----------
   useEffect(() => {
@@ -59,6 +61,21 @@ function HomePage() {
     });
     return unsubscribe;
   }, [navigate]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'site_settings', 'booking_hours'),
+      (snap) => {
+        const data = snap.exists() ? snap.data() : {};
+        const text = isHe
+          ? (data.noteHe || data.noteAr || '')
+          : (data.noteAr || data.noteHe || '');
+        setSiteNote(String(text || '').trim());
+      },
+      () => setSiteNote('')
+    );
+    return unsub;
+  }, [isHe]);
 
   // -------- Student enrolled courses summary --------
   useEffect(() => {
@@ -82,10 +99,16 @@ function HomePage() {
 
   // ---------- Auto-scroll when sections open ----------
   useEffect(() => {
-    if (showCalendar) {
+    if (location.hash === '#book') {
+      setShowCalendar(true);
+    }
+  }, [location.hash]);
+
+  useEffect(() => {
+    if (showCalendar && location.hash === '#book') {
       calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [showCalendar]);
+  }, [showCalendar, location.hash]);
 
   useEffect(() => {
     if (showInfo) {
@@ -93,8 +116,6 @@ function HomePage() {
     }
   }, [showInfo]);
 
-  // Hide calendar on double-click
-  const handleCalendarDoubleClick = () => setShowCalendar(false);
   // Hide opinions on double-click
   const handleInfoDoubleClick = () => setShowInfo(false);
 
@@ -224,10 +245,12 @@ function HomePage() {
             className="btn-primary"
             variant="contained"
             size="large"
-            onClick={() => setShowCalendar(true)}
-            onDoubleClick={() => setShowCalendar(false)}
+            onClick={() => {
+              setShowCalendar(true);
+              setTimeout(() => calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+            }}
           >
-            {t('عرض الجدول / احجز الآن', 'לוח זמנים / הזמנה')}
+            {t('احجز الآن', 'הזמינו עכשיו')}
           </Button>
           <Button
             variant="contained"
@@ -296,6 +319,45 @@ function HomePage() {
         )}
 
         {userRole === 'student' && (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
+              gap: 1.25,
+              mb: 2.5,
+              direction: 'rtl',
+            }}
+          >
+            {[
+              { label: t('احجز ساعة', 'הזמינו שעה'), icon: <EventAvailable />, onClick: () => { setShowCalendar(true); calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+              { label: t('مواعيدي', 'התורים שלי'), icon: <EventNote />, onClick: () => navigate('/my-bookings') },
+              { label: t('دوراتي', 'הקורסים שלי'), icon: <MenuBook />, onClick: () => navigate('/courses') },
+              { label: t('حسابي', 'החשבון שלי'), icon: <Person />, onClick: () => navigate('/me') },
+            ].map((item) => (
+              <Button
+                key={item.label}
+                onClick={item.onClick}
+                sx={{
+                  py: 1.6,
+                  px: 1,
+                  borderRadius: 3,
+                  bgcolor: '#fff',
+                  color: '#0b3d5c',
+                  border: '1px solid rgba(26,107,181,0.12)',
+                  boxShadow: '0 8px 20px rgba(11,61,92,0.06)',
+                  flexDirection: 'column',
+                  gap: 0.6,
+                  fontWeight: 900,
+                }}
+              >
+                {item.icon}
+                {item.label}
+              </Button>
+            ))}
+          </Box>
+        )}
+
+        {userRole === 'student' && (
           <Card elevation={3} sx={{ mb: 3, borderRadius: 2 }}>
             <CardContent sx={{ direction: 'rtl' }}>
               <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
@@ -326,7 +388,7 @@ function HomePage() {
                 <Button size="small" variant="outlined" onClick={() => navigate('/me')}>
                   {t('حسابي', 'החשבון שלי')}
                 </Button>
-                <Button size="small" variant="outlined" onClick={() => navigate('/me#settings')}>
+                <Button size="small" variant="outlined" onClick={() => navigate('/settings')}>
                   {t('اعدادات', 'הגדרות')}
                 </Button>
                 {track === 'bagrut' && (
@@ -343,9 +405,9 @@ function HomePage() {
         <Collapse in={showCalendar} timeout={400}>
           <Box
             ref={calendarRef}
+            id="book"
             className="calendar-section"
             sx={{ mb: 3 }}
-            onDoubleClick={handleCalendarDoubleClick}
           >
             <Typography variant="h5" sx={{ mb: 2, textAlign: 'right', direction: 'rtl', fontWeight: 'bold' }}>
               {track === 'bagrut'
@@ -429,8 +491,13 @@ function HomePage() {
             </Paper>
 
             {showCalendar && <HourBookingScheduler />}
-            <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'left', opacity: 0.7 }}>
-              ✨ انقر نقراً مزدوجاً لإخفاء الجدول
+            {siteNote && (
+              <Alert severity="info" sx={{ mt: 2, textAlign: 'right', fontWeight: 700 }}>
+                {siteNote}
+              </Alert>
+            )}
+            <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', opacity: 0.7 }}>
+              {t('اختر اليوم، ثم الساعة، ثم أكّد الحجز.', 'בחרו יום, אחר כך שעה, ואז אשרו את ההזמנה.')}
             </Typography>
           </Box>
         </Collapse>

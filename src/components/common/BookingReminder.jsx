@@ -41,7 +41,7 @@ function isActiveBooking(appt) {
 
 /**
  * On-site notice while the student has the site open.
- * The scheduled job emails the student and the owner: 48 hours before, then 3 hours before.
+ * The scheduled job emails the student and the owner: 36 hours before the booked day, then 3 hours before.
  */
 function reminderKind(appt, now) {
   const start = parseAppointmentStart(appt);
@@ -52,9 +52,10 @@ function reminderKind(appt, now) {
     if (appt.reminderHours3CloudSent || localSeen(appt.id, 'hours3')) return null;
     return 'hours3';
   }
-  if (minutesLeft <= 48 * 60) {
-    if (appt.reminderHours48CloudSent || localSeen(appt.id, 'hours48')) return null;
-    return 'hours48';
+  const minutesUntilDay = start.startOf('day').diff(now, 'minute');
+  if (minutesUntilDay <= 36 * 60) {
+    if (appt.reminderHours36CloudSent || localSeen(appt.id, 'hours36')) return null;
+    return 'hours36';
   }
   return null;
 }
@@ -101,10 +102,10 @@ export default function BookingReminder() {
 
         const ttl = kind === 'hours3'
           ? 'استعد — لديك حجز'
-          : 'تذكير قبل ٤٨ ساعة';
+          : 'تذكير قبل ٣٦ ساعة من يوم المحاضرة';
         const msg = kind === 'hours3'
           ? `استعد، لديك حجز.\nمحاضرتك ${when}. كن مستعداً.\n\nمعهد المعرفة.`
-          : `محاضرتك ${when}.\nيمكن الإلغاء قبل 24 ساعة من يوم الحجز، وليس قبل 24 ساعة من ساعة المحاضرة.\nإذا لم يُلغَ قبل ذلك يُحتسب الحجز ولا يُرد المبلغ.\n\nمعهد المعرفة.`;
+          : `محاضرتك ${when}.\nإذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة مواعيدي.\n\nمعهد المعرفة.`;
 
         markLocalSeen(booking.id, kind);
 

@@ -113,6 +113,13 @@ service cloud.firestore {
                           'reminderDayBeforeSent', 'reminderDayBeforeSentAt',
                           'reminderMorningSent', 'reminderMorningSentAt',
                           'reminderHours5Sent', 'reminderHours5SentAt']))
+        // Student may refresh the name and phone stored on her own upcoming booking
+        || (signedIn()
+            && resource.data.studentId == request.auth.uid
+            && request.resource.data.studentId == resource.data.studentId
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['studentName', 'studentPhone', 'updatedAt']))
         // Student may cancel their own booking at any time. The hour then leaves the schedule.
         || (signedIn()
             && resource.data.studentId == request.auth.uid

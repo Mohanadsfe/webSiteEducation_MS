@@ -46,6 +46,19 @@ const theme = createTheme({
     borderRadius: 14,
   },
   components: {
+    MuiTextField: {
+      defaultProps: {
+        variant: 'outlined',
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: 14,
+          backgroundColor: '#fff',
+        },
+      },
+    },
     MuiButton: {
       styleOverrides: {
         root: {

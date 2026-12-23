@@ -220,14 +220,23 @@ export default function TeacherApprovals() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ mt: 4 }}>
-      <Typography variant="h4" gutterBottom>
-        طلبات المعلمين
-      </Typography>
-      
-      <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-        إدارة طلبات المعلمين الجدد ومراجعة طلباتهم
-      </Typography>
+    <Container maxWidth="lg" sx={{ mt: 3, direction: 'rtl' }}>
+      <Box
+        sx={{
+          p: { xs: 2.25, sm: 3 },
+          mb: 2.5,
+          borderRadius: 3.5,
+          color: '#fff',
+          background: 'linear-gradient(120deg, #0b3d5c 0%, #1a6bb5 55%, #1a9b8e 100%)',
+        }}
+      >
+        <Typography variant="h4" sx={{ fontWeight: 900 }}>
+          طلبات المعلمين
+        </Typography>
+        <Typography sx={{ mt: 0.5, fontWeight: 600, opacity: 0.92 }}>
+          إدارة طلبات المعلمين الجدد ومراجعة طلباتهم
+        </Typography>
+      </Box>
 
       {error && (
         <Box sx={{ mb: 3 }}>

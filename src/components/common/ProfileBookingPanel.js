@@ -3,12 +3,15 @@ import {
   Paper, Typography, Stack, TextField, Button, Alert, Chip
 } from '@mui/material';
 import { Payment, Person, Email, Phone } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { auth } from '../../services/FirebaseService';
 import AppointmentsService from '../../services/AppointmentsService';
 import { useLanguage } from '../../context/LanguageContext';
 import PaymentMethodDialog from './PaymentMethodDialog';
 import { resolveStudentBookingIdentity } from '../../utils/studentIdentity';
+import { notifyBookingCreated } from '../../services/BookingNotifyService';
+import NotificationService from '../../services/NotificationService';
 
 /**
  * Book with signed-in profile — no re-typing name/email/phone each lesson.
@@ -101,6 +104,18 @@ export default function ProfileBookingPanel({
         bookedBy: 'student',
         sameDayOnly: true,
       });
+      notifyBookingCreated(created.id).catch((e) => {
+        console.warn('profile booking notify', e);
+        NotificationService.notifyStudentBookingConfirmed({
+          id: created.id,
+          studentName: finalName,
+          studentEmail: finalEmail,
+          date: `${today} ${time}`,
+          duration: 1,
+          hours: 1,
+          bookedBy: 'student',
+        }).catch((fallbackErr) => console.warn('profile booking email', fallbackErr));
+      });
       setBookingId(created.id);
       setPaymentItem({
         title: `${created.title} — ${today} ${time}`,
@@ -161,6 +176,14 @@ export default function ProfileBookingPanel({
           sx={{ fontWeight: 700 }}
         />
       </Stack>
+      <Button
+        component={RouterLink}
+        to="/settings"
+        size="small"
+        sx={{ fontWeight: 800, mb: 1.5 }}
+      >
+        {t('تحديث الاسم ورقم الهاتف', 'עדכון שם ומספר טלפון')}
+      </Button>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
         <TextField

@@ -17,12 +17,15 @@ import CourseDetail from './pages/Courses/CourseDetail';
 import LessonManagePage from './pages/Courses/LessonManagePage';
 import EnrollmentManagePage from './pages/Courses/EnrollmentManagePage';
 import MyBookingsPage from './pages/Bookings/MyBookingsPage';
+import SettingsPage from './pages/Settings/SettingsPage';
 import BookingManagePage from './pages/Bookings/BookingManagePage';
 import TeacherApprovals from './pages/Admin/TeacherApprovals';
 import ExamReminder from './components/common/ExamReminder';
 import BookingReminder from './components/common/BookingReminder';
 import LecturePush from './components/common/LecturePush';
 import EnableBookingNotifications from './components/common/EnableBookingNotifications';
+import StudentDock from './components/common/StudentDock';
+import StudentSiteNotice from './components/common/StudentSiteNotice';
 import { LanguageProvider } from './context/LanguageContext';
 import theme from './theme';
 
@@ -34,10 +37,12 @@ function AppContent() {
   return (
     <>
       {!shouldHideNavbar && <Navbar />}
+      {!shouldHideNavbar && <StudentSiteNotice />}
       {!shouldHideNavbar && <ExamReminder />}
       {!shouldHideNavbar && <BookingReminder />}
       {!shouldHideNavbar && <LecturePush />}
       {!shouldHideNavbar && <EnableBookingNotifications />}
+      {!shouldHideNavbar && <StudentDock />}
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<LoginPage />} />
@@ -54,6 +59,7 @@ function AppContent() {
         <Route path="/teacher" element={<TeacherDashboard />} />
         <Route path="/teacher-approvals" element={<TeacherApprovals />} />
         <Route path="/me" element={<StudentDashboard />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/my-bookings" element={<MyBookingsPage />} />
         <Route path="/booking-manage" element={<BookingManagePage />} />
       </Routes>

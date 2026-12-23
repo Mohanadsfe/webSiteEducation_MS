@@ -210,16 +210,18 @@ export default function EnrollmentManagePage() {
   }
 
   return (
-    <Container sx={{ py: 4, direction: 'rtl' }}>
-      <Button startIcon={<ArrowBack />} onClick={() => navigate('/courses')} sx={{ mb: 2 }}>
+    <Container sx={{ py: 3, direction: 'rtl' }}>
+      <Button startIcon={<ArrowBack />} onClick={() => navigate('/courses')} sx={{ mb: 2, fontWeight: 800 }}>
         رجوع للدورات
       </Button>
-      <Typography variant="h4" sx={{ fontWeight: 900, mb: 1 }}>
+      <Box sx={{ p: { xs: 2.25, sm: 3 }, mb: 2, borderRadius: 3.5, color: '#fff', background: 'linear-gradient(120deg, #0b3d5c 0%, #1a6bb5 55%, #1a9b8e 100%)' }}>
+      <Typography variant="h4" sx={{ fontWeight: 900, mb: 0.5 }}>
         موافقة الوصول + أكواد الطلاب
       </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
+      <Typography sx={{ mb: 0, opacity: 0.92, fontWeight: 700 }}>
         {course?.title || courseId}
       </Typography>
+      </Box>
       <Alert severity="warning" sx={{ mb: 2, textAlign: 'right' }}>
         الفيديو الأول مجاني للجميع. من الثاني يحتاج الطالب <strong>كوداً شخصياً فريداً</strong> لهذه الدورة فقط
         (لا يفتح دورات أخرى). يمكنك <strong>إلغاء الوصول في أي وقت</strong> حتى بعد إعطاء الكود — يُبطَل فوراً.

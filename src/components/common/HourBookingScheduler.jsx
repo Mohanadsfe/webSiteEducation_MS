@@ -30,6 +30,7 @@ import { resolveStudentBookingIdentity } from '../../utils/studentIdentity';
 import NotificationService from '../../services/NotificationService';
 import { canBookOnDay } from '../../services/bookingPolicy';
 import { useLanguage } from '../../context/LanguageContext';
+import { notifyBookingCreated } from '../../services/BookingNotifyService';
 
 const WEEKDAY_AR = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 const WEEKDAY_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
@@ -314,19 +315,22 @@ export default function HourBookingScheduler() {
         hours: duration,
         status: 'confirmed',
       }).catch((mailErr) => console.warn('Owner booking email failed', mailErr));
-      NotificationService.notifyStudentBookingConfirmed({
-        id: created.id,
-        studentName,
-        studentEmail,
-        date: `${selectedDay} ${selectedSlot}`,
-        duration,
-        hours: duration,
-        bookedBy: 'student',
-      }).catch((mailErr) => console.warn('Student booking email failed', mailErr));
+      notifyBookingCreated(created.id).catch((mailErr) => {
+        console.warn('Student booking notify failed', mailErr);
+        NotificationService.notifyStudentBookingConfirmed({
+          id: created.id,
+          studentName,
+          studentEmail,
+          date: `${selectedDay} ${selectedSlot}`,
+          duration,
+          hours: duration,
+          bookedBy: 'student',
+        }).catch((fallbackErr) => console.warn('Student booking email failed', fallbackErr));
+      });
 
       setSaved(t(
-        `تم الحجز: ${selectedDay} الساعة ${selectedSlot}. أُرسلت تفاصيل الحجز إلى بريد الطالبة وإلى بريدك، من معهد المعرفة.`,
-        `ההזמנה נשמרה: ${selectedDay} בשעה ${selectedSlot}. פרטי ההזמנה נשלחו למייל התלמידה ולמייל שלך, מ-MS Education.`
+        `تم الحجز: ${selectedDay} الساعة ${selectedSlot}. أُرسلت تفاصيل الحجز إلى بريدك ورسالتك النصية.`,
+        `ההזמנה נשמרה: ${selectedDay} בשעה ${selectedSlot}. פרטי ההזמנה נשלחו למייל ולמסרון.`
       ));
       setSelectedSlot('');
       setProfile({ name: studentName, email: studentEmail, phone: studentPhone });
@@ -444,6 +448,39 @@ export default function HourBookingScheduler() {
       </Box>
 
       <Box sx={{ p: { xs: 2, md: 2.5 } }}>
+        <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
+          {[
+            t('1. اختر اليوم', '1. בחרו יום'),
+            t('2. مدة الدرس', '2. משך השיעור'),
+            t('3. اختر الساعة', '3. בחרו שעה'),
+            t('4. أكّد الحجز', '4. אשרו הזמנה'),
+          ].map((label, index) => {
+            const done = index === 0
+              ? Boolean(selectedDay)
+              : index === 1
+                ? Boolean(duration)
+                : index === 2
+                  ? Boolean(selectedSlot)
+                  : Boolean(selectedSlot);
+            return (
+              <Box
+                key={label}
+                sx={{
+                  px: 1.25,
+                  py: 0.7,
+                  borderRadius: 999,
+                  fontWeight: 800,
+                  fontSize: '0.82rem',
+                  bgcolor: done ? 'rgba(26,155,142,0.14)' : 'rgba(26,107,181,0.08)',
+                  color: done ? '#0f6e65' : '#1a6bb5',
+                  border: '1px solid rgba(26,107,181,0.12)',
+                }}
+              >
+                {label}
+              </Box>
+            );
+          })}
+        </Stack>
         {saved && (
           <Alert severity="success" sx={{ mb: 2, textAlign: 'right' }} onClose={() => setSaved('')}>
             {saved}
@@ -460,6 +497,22 @@ export default function HourBookingScheduler() {
             {isHe ? (settings.noteHe || settings.noteAr) : (settings.noteAr || settings.noteHe)}
           </Alert>
         )}
+
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+          <Typography variant="body2" fontWeight={700} color="text.secondary">
+            {profile.phone
+              ? t(`الهاتف للحجز والرسائل: ${profile.phone}`, `טלפון להזמנה ולהודעות: ${profile.phone}`)
+              : t('لا يوجد رقم هاتف في الملف. أضفه ليصلك SMS.', 'אין מספר טלפון בפרופיל. הוסיפו אותו כדי לקבל SMS.')}
+          </Typography>
+          <Button
+            component={RouterLink}
+            to="/settings"
+            size="small"
+            sx={{ fontWeight: 800 }}
+          >
+            {t('اعدادات', 'הגדרות')}
+          </Button>
+        </Stack>
 
         <Box
           sx={{
@@ -540,7 +593,7 @@ export default function HourBookingScheduler() {
                     }}
                     sx={{
                       minWidth: 0,
-                      height: 42,
+                      height: 48,
                       borderRadius: 2,
                       fontWeight: 900,
                       p: 0,
@@ -693,7 +746,7 @@ export default function HourBookingScheduler() {
                       sx={{
                         fontWeight: 800,
                         borderRadius: 2,
-                        py: 1.15,
+                        py: 1.35,
                         flexDirection: 'column',
                         gap: 0.25,
                         boxShadow: active ? '0 8px 18px rgba(26,107,181,0.25)' : 'none',
@@ -719,6 +772,25 @@ export default function HourBookingScheduler() {
                     </Button>
                   );
                 })}
+              </Box>
+            )}
+
+            {selectedSlot && (
+              <Box
+                sx={{
+                  mb: 1.5,
+                  p: 1.4,
+                  borderRadius: 2.5,
+                  bgcolor: 'rgba(26,155,142,0.1)',
+                  border: '1px solid rgba(26,155,142,0.2)',
+                }}
+              >
+                <Typography fontWeight={900}>
+                  {t('الحجز المختار', 'ההזמנה שנבחרה')}
+                </Typography>
+                <Typography fontWeight={700} color="text.secondary">
+                  {selectedDay} · {selectedSlot} · {duration} {t('ساعة', 'שעות')}
+                </Typography>
               </Box>
             )}
 
