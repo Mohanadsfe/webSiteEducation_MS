@@ -38,8 +38,6 @@ import { isOwnerAdminEmail } from '../../constants/admin';
 import { useLanguage } from '../../context/LanguageContext';
 import NotificationService from '../../services/NotificationService';
 import { sendStudentNotice, sendNoticeToAllStudents, noticeErrorText } from '../../services/SmsService';
-import StudentBookingCounts from '../../components/common/StudentBookingCounts';
-import { bookingStats } from '../../services/bookingStats';
 import {
   buildStudentLectureReminderMessage,
   buildWhatsAppToPhone,
@@ -205,25 +203,6 @@ export default function BookingManagePage() {
     });
     return map;
   }, [activeBookings]);
-
-  const studentRows = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return [];
-    const map = new Map();
-    bookings.forEach((booking) => {
-      const key = booking.studentId || booking.studentEmail || booking.id;
-      const student = students.find((s) => s.id === booking.studentId);
-      const fullName = student
-        ? `${student.firstName || ''} ${student.lastName || ''}`.trim()
-        : '';
-      const name = fullName || booking.studentName || booking.studentEmail || key;
-      const hay = `${name} ${booking.studentEmail || ''} ${student?.email || ''}`.toLowerCase();
-      if (!hay.includes(q)) return;
-      if (!map.has(key)) map.set(key, { name, list: [] });
-      map.get(key).list.push(booking);
-    });
-    return [...map.values()];
-  }, [bookings, students, filter]);
 
   const filteredBookings = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -832,7 +811,7 @@ export default function BookingManagePage() {
           {t('إدارة الحجوزات', 'ניהול הזמנות')}
         </Typography>
         <Typography sx={{ fontWeight: 700, opacity: 0.92 }}>
-          {t('ابحث باسم الطالب لعرض تفاصيله. باقي الإعدادات مخفية حتى تفتحها.', 'חפשו לפי שם התלמיד כדי לראות את הפרטים. שאר ההגדרות מוסתרות עד שתפתחו אותן.')}
+          {t('ابحث باسم الطالب لعرض حجوزاته. باقي الإعدادات مخفية حتى تفتحها.', 'חפשו לפי שם התלמיד כדי לראות את ההזמנות. שאר ההגדרות מוסתרות עד שתפתחו אותן.')}
         </Typography>
       </Box>
 
@@ -1641,8 +1620,8 @@ export default function BookingManagePage() {
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t(
-            'اكتب اسم الطالب. التفاصيل والحجوزات تظهر بعد البحث فقط.',
-            'הקלידו את שם התלמיד. הפרטים וההזמנות יופיעו רק אחרי החיפוש.'
+            'اكتب اسم الطالب. الحجوزات تظهر بعد البحث فقط.',
+            'הקלידו את שם התלמיד. ההזמנות יופיעו רק אחרי החיפוש.'
           )}
         </Typography>
 
@@ -1674,14 +1653,6 @@ export default function BookingManagePage() {
             },
           }}
         />
-
-        {studentRows.length > 0 && (
-          <Stack spacing={1} sx={{ mb: 2 }}>
-            {studentRows.map((row) => (
-              <StudentBookingCounts key={row.name} name={row.name} stats={bookingStats(row.list)} />
-            ))}
-          </Stack>
-        )}
 
         {/* Day view — click a day to see all its bookings */}
         <Box
