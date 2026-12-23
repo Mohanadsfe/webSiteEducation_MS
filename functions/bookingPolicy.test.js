@@ -21,7 +21,9 @@ test('36-hour mail asks the student to cancel and 3-hour mail says to be ready',
     id: 'b1',
   });
   assert.match(early.student, /ألغِ الحجز/);
+  assert.match(early.student, /موعد حجزك هو 2026-10-28 16:00/);
   assert.match(early.student, /جدول هاتفك/);
+  assert.match(early.subject, /تذكير/);
   assert.match(early.owner, /sara@example.com/);
 
   const soon = buildReminderMail({
@@ -33,4 +35,5 @@ test('36-hour mail asks the student to cancel and 3-hour mail says to be ready',
     id: 'b1',
   });
   assert.match(soon.student, /استعد، لديك حجز/);
+  assert.match(soon.student, /موعد حجزك في معهد المعرفة: 2026-10-28 16:00/);
 });

@@ -250,7 +250,8 @@ export class NotificationService {
       : [
         `مرحباً ${booking.studentName || 'طالبنا'}،`,
         '',
-        `تذكير: محاضرتك ${booking.date || '—'} (${booking.duration || booking.hours || 1} ساعة).`,
+        `تذكير من معهد المعرفة: موعد حجزك هو ${booking.date || '—'}.`,
+        `مدة المحاضرة: ${booking.duration || booking.hours || 1} ساعة.`,
         'إذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة «مواعيدي».',
         '',
         'يمكنك ربط هذه الرسالة بجدول هاتفك من الرابط، فيصلك التذكير بسهولة:',

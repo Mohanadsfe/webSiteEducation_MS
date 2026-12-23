@@ -311,8 +311,10 @@ exports.sendLectureSmsReminders = onSchedule(
       }
 
       try {
-        const mailed = await sendReminderEmails(job);
-        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent);
+        const profile = await getFirestore().collection('users').doc(job.studentId).get();
+        const emailReminderOptIn = !(profile.exists && profile.get('emailReminderOptIn') === false);
+        const mailed = await sendReminderEmails({ ...job, emailReminderOptIn });
+        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent, 'studentEmail', emailReminderOptIn);
         if (mailed.sent > 0) {
           await ref.update({
             [emailFlag]: true,

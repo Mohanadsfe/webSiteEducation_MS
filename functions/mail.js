@@ -34,7 +34,8 @@ function buildReminderMail(job) {
         `مرحباً ${job.studentName || 'طالبنا'}،`,
         '',
         'استعد، لديك حجز.',
-        `محاضرتك في معهد المعرفة: ${job.when || '—'} (${job.duration || 1} ساعة).`,
+        `موعد حجزك في معهد المعرفة: ${job.when || '—'}.`,
+        `مدة المحاضرة: ${job.duration || 1} ساعة.`,
         'كن مستعداً.',
         '',
         calendarNote,
@@ -56,7 +57,8 @@ function buildReminderMail(job) {
     student: [
       `مرحباً ${job.studentName || 'طالبنا'}،`,
       '',
-      `تذكير من معهد المعرفة: محاضرتك ${job.when || '—'} (${job.duration || 1} ساعة).`,
+      `تذكير من معهد المعرفة: موعد حجزك هو ${job.when || '—'}.`,
+      `مدة المحاضرة: ${job.duration || 1} ساعة.`,
       'إذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة «مواعيدي».',
       'بعد الإلغاء تختفي تفاصيل الحجز وتعود الساعة إلى الجدول.',
       '',
@@ -128,7 +130,9 @@ async function sendReminderEmails(job) {
   const mail = buildReminderMail(job);
   const targets = [];
   const studentEmail = String(job.studentEmail || '').trim();
-  if (studentEmail.includes('@')) targets.push({ to: studentEmail, body: mail.student });
+  if (job.emailReminderOptIn !== false && studentEmail.includes('@')) {
+    targets.push({ to: studentEmail, body: mail.student });
+  }
   OWNERS.forEach((owner) => targets.push({ to: owner, body: mail.owner }));
 
   let sent = 0;
