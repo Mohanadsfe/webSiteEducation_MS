@@ -577,6 +577,7 @@ export default function BookingManagePage() {
             id: created.id,
             studentName,
             studentEmail: student.email || '',
+            studentPhone,
             date: start.format('YYYY-MM-DD HH:mm'),
             duration: Number(addForm.duration) || 1,
             note: addForm.note || '',

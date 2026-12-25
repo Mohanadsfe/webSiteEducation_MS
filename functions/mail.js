@@ -14,8 +14,8 @@ function studentBlock(job) {
     `الطالب: ${job.studentName || '—'}`,
     `البريد: ${job.studentEmail || '—'}`,
     `الهاتف: ${job.studentPhone || '—'}`,
-    `الموعد: ${job.when || '—'}`,
-    `المدة: ${job.duration || 1} ساعة`,
+    `الموعد: ${job.when || job.date || '—'}`,
+    `المدة: ${job.duration || job.hours || 1} ساعة`,
     `رقم الحجز: ${job.id || '—'}`,
   ].join('\n');
 }
@@ -84,7 +84,6 @@ function buildReminderMail(job) {
 
 function buildBookingConfirmMail(booking = {}) {
   const when = booking.when || booking.date || '—';
-  const hours = booking.duration || booking.hours || 1;
   const byOwner = booking.bookedBy === 'owner';
   return {
     subject: `معهد المعرفة — ${byOwner ? 'تم حجز محاضرة لك' : 'تأكيد حجزك'} ${when}`.trim(),
@@ -95,8 +94,7 @@ function buildBookingConfirmMail(booking = {}) {
         ? 'قام معهد المعرفة بحجز محاضرة لك.'
         : 'تم تأكيد حجز محاضرتك في معهد المعرفة.',
       '',
-      `الموعد: ${when}`,
-      `المدة: ${hours} ساعة`,
+      studentBlock({ ...booking, when }),
       booking.note ? `ملاحظة: ${booking.note}` : '',
       '',
       'راجع صفحة «مواعيدي» في الموقع.',
@@ -105,6 +103,37 @@ function buildBookingConfirmMail(booking = {}) {
       'معهد المعرفة',
     ].filter(Boolean).join('\n'),
   };
+}
+
+function buildOwnerBookingMail(booking = {}) {
+  const when = booking.when || booking.date || '—';
+  const byOwner = booking.bookedBy === 'owner';
+  return {
+    subject: `حجز جديد — ${booking.studentName || 'طالب'} — ${when}`.trim(),
+    owner: [
+      byOwner
+        ? 'تم حجز محاضرة لطالب من إدارة المعهد.'
+        : 'حجز ساعة دراسية جديد من طالب.',
+      '',
+      studentBlock({ ...booking, when }),
+      booking.note ? `ملاحظة: ${booking.note}` : '',
+      '',
+      'الحجز مؤكد. راجع صفحة إدارة الحجوزات للتفاصيل.',
+    ].filter(Boolean).join('\n'),
+  };
+}
+
+async function sendOwnerBookingMail(booking = {}) {
+  const mail = buildOwnerBookingMail(booking);
+  const results = await Promise.all(OWNERS.map(async (owner) => {
+    try {
+      return await postMail(owner, mail.subject, mail.owner);
+    } catch (e) {
+      console.error('Owner booking email failed', booking.id || '', e.message || 'mail-failed');
+      return false;
+    }
+  }));
+  return { sent: results.filter(Boolean).length };
 }
 
 async function sendStudentMail(to, subject, message) {
@@ -196,6 +225,8 @@ module.exports = {
   buildReminderMail,
   sendReminderEmails,
   buildBookingConfirmMail,
+  buildOwnerBookingMail,
+  sendOwnerBookingMail,
   sendStudentMail,
   sendOwnerNoticeMail,
   postMail,

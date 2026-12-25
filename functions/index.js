@@ -49,17 +49,36 @@ async function deliverBookingConfirmation(bookingId) {
   const claimed = await claimBookingConfirm(bookingId);
   if (!claimed) return { ok: true, skipped: true };
   try {
-    const result = await sendBookingConfirmation(claimed);
+    const booking = await hydrateBookingStudent(claimed);
+    const missingIdentity = {};
+    if (!String(claimed.studentName || '').trim() && booking.studentName) {
+      missingIdentity.studentName = booking.studentName;
+    }
+    if (!String(claimed.studentEmail || '').includes('@') && String(booking.studentEmail || '').includes('@')) {
+      missingIdentity.studentEmail = booking.studentEmail;
+    }
+    if (!String(claimed.studentPhone || '').trim() && booking.studentPhone) {
+      missingIdentity.studentPhone = booking.studentPhone;
+    }
+    if (Object.keys(missingIdentity).length) {
+      try {
+        await getFirestore().collection('appointments').doc(bookingId).update(missingIdentity);
+      } catch (e) {
+        console.error('Booking student identity save failed', bookingId, e.message || 'save-failed');
+      }
+    }
+    const result = await sendBookingConfirmation(booking);
     await getFirestore().collection('appointments').doc(bookingId).update({
       bookingConfirmEmailSent: Boolean(result.email),
       bookingConfirmSmsSent: Boolean(result.sms),
+      bookingOwnerEmailSent: Number(result.ownerEmail || 0) > 0,
     });
-    const hadEmail = String(claimed.studentEmail || '').includes('@');
-    const hadPhone = Boolean(claimed.studentPhone);
+    const hadEmail = String(booking.studentEmail || '').includes('@');
+    const hadPhone = Boolean(booking.studentPhone);
     if (!result.email && !result.sms && (hadEmail || hadPhone)) {
       throw new Error('confirm-not-delivered');
     }
-    console.log('Booking confirm', bookingId, 'email', result.email, 'sms', result.sms);
+    console.log('Booking confirm', bookingId, 'email', result.email, 'sms', result.sms, 'ownerEmail', result.ownerEmail);
     return { ok: true, ...result };
   } catch (e) {
     console.error('Booking confirm failed', bookingId, e.message || 'confirm-failed');
@@ -69,6 +88,47 @@ async function deliverBookingConfirmation(bookingId) {
     });
     throw e;
   }
+}
+
+function profileStudentName(profile) {
+  if (!profile || !profile.exists) return '';
+  return `${profile.get('firstName') || ''} ${profile.get('lastName') || ''}`.trim()
+    || String(profile.get('fullName') || profile.get('displayName') || '').trim();
+}
+
+async function hydrateBookingStudent(booking = {}) {
+  const next = { ...booking };
+  const studentId = String(booking.studentId || '').trim();
+  if (!studentId) return next;
+
+  try {
+    const profile = await getFirestore().collection('users').doc(studentId).get();
+    if (!String(next.studentName || '').trim()) {
+      next.studentName = profileStudentName(profile);
+    }
+    if (!String(next.studentEmail || '').includes('@')) {
+      const fromDoc = String((profile.exists && (profile.get('email') || profile.get('studentEmail'))) || '').trim();
+      if (fromDoc.includes('@')) next.studentEmail = fromDoc;
+    }
+    if (!String(next.studentPhone || '').trim() && profile.exists) {
+      next.studentPhone = String(profile.get('phoneNumber') || profile.get('phone') || '').trim();
+    }
+  } catch (e) {
+    console.error('Student profile lookup failed', e.code || 'lookup-failed');
+  }
+
+  if (!String(next.studentEmail || '').includes('@')) {
+    next.studentEmail = await studentMailbox(studentId);
+  }
+  if (!String(next.studentName || '').trim()) {
+    try {
+      const user = await getAuth().getUser(studentId);
+      next.studentName = String(user.displayName || '').trim();
+    } catch (e) {
+      console.error('Student auth name lookup failed', e.code || 'auth-lookup-failed');
+    }
+  }
+  return next;
 }
 
 async function studentMailbox(studentId) {

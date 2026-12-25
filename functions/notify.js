@@ -1,6 +1,6 @@
 const { sendSms } = require('./sms');
 const { toE164, parseStart } = require('./reminders');
-const { buildBookingConfirmMail, sendStudentMail, sendOwnerNoticeMail } = require('./mail');
+const { buildBookingConfirmMail, sendStudentMail, sendOwnerNoticeMail, sendOwnerBookingMail } = require('./mail');
 
 function twilioCreds() {
   return {
@@ -32,7 +32,7 @@ function bookingSmsText(appt = {}) {
 async function sendBookingConfirmation(appt = {}) {
   const when = bookingWhen(appt);
   const mail = buildBookingConfirmMail({ ...appt, when });
-  const result = { email: false, sms: false, smsSkipped: false };
+  const result = { email: false, sms: false, smsSkipped: false, ownerEmail: 0 };
 
   const email = String(appt.studentEmail || '').trim();
   if (email.includes('@')) {
@@ -41,6 +41,17 @@ async function sendBookingConfirmation(appt = {}) {
     } catch (e) {
       console.error('Booking confirm email failed', appt.id || '', e.message || 'mail-failed');
     }
+  }
+
+  if (appt.bookedBy !== 'owner' && !appt.bookingOwnerEmailSent) {
+    try {
+      const ownerMail = await sendOwnerBookingMail({ ...appt, when });
+      result.ownerEmail = ownerMail.sent || 0;
+    } catch (e) {
+      console.error('Owner booking email failed', appt.id || '', e.message || 'mail-failed');
+    }
+  } else if (appt.bookingOwnerEmailSent) {
+    result.ownerEmail = 1;
   }
 
   const phone = toE164(appt.studentPhone || '');
