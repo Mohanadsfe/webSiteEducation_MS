@@ -93,6 +93,17 @@ export class UsersService {
     return { firstName: first, lastName: last, phoneNumber: phone };
   }
 
+  /** The signed-in user chooses whether booking-date reminders arrive by email. */
+  static async setEmailReminderOptIn(enabled) {
+    const actor = auth.currentUser;
+    if (!actor) throw new Error('يجب تسجيل الدخول');
+    await updateDoc(doc(db, 'users', actor.uid), {
+      emailReminderOptIn: Boolean(enabled),
+      updatedAt: new Date(),
+    });
+    return Boolean(enabled);
+  }
+
   static async getAllStudents() {
     const q = query(collection(db, 'users'), where('role', '==', 'student'));
     const snap = await getDocs(q);

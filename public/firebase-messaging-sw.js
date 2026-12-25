@@ -18,7 +18,7 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   if (payload && payload.notification) return;
   const data = (payload && payload.data) || {};
-  const title = data.title || 'Booking Reminder';
+  const title = data.title || 'تذكير بموعد الحجز';
   const body = data.body || '';
   return self.registration.showNotification(title, {
     body,

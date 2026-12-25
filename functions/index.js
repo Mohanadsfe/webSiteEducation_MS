@@ -10,7 +10,7 @@ const { noticeMessage, reminderMessage, sendToTokens, tokensFromDocs } = require
 const { deleteAccountData } = require('./account');
 const { getAuth } = require('firebase-admin/auth');
 const { sendSms } = require('./sms');
-const { sendBookingConfirmation, sendMailToStudents } = require('./notify');
+const { sendBookingConfirmation, sendMailToStudents, sendOwnerNoticeMail } = require('./notify');
 
 const OWNER_EMAILS = new Set([
   'safi89099@gmail.com',
@@ -49,17 +49,36 @@ async function deliverBookingConfirmation(bookingId) {
   const claimed = await claimBookingConfirm(bookingId);
   if (!claimed) return { ok: true, skipped: true };
   try {
-    const result = await sendBookingConfirmation(claimed);
+    const booking = await hydrateBookingStudent(claimed);
+    const missingIdentity = {};
+    if (!String(claimed.studentName || '').trim() && booking.studentName) {
+      missingIdentity.studentName = booking.studentName;
+    }
+    if (!String(claimed.studentEmail || '').includes('@') && String(booking.studentEmail || '').includes('@')) {
+      missingIdentity.studentEmail = booking.studentEmail;
+    }
+    if (!String(claimed.studentPhone || '').trim() && booking.studentPhone) {
+      missingIdentity.studentPhone = booking.studentPhone;
+    }
+    if (Object.keys(missingIdentity).length) {
+      try {
+        await getFirestore().collection('appointments').doc(bookingId).update(missingIdentity);
+      } catch (e) {
+        console.error('Booking student identity save failed', bookingId, e.message || 'save-failed');
+      }
+    }
+    const result = await sendBookingConfirmation(booking);
     await getFirestore().collection('appointments').doc(bookingId).update({
       bookingConfirmEmailSent: Boolean(result.email),
       bookingConfirmSmsSent: Boolean(result.sms),
+      bookingOwnerEmailSent: Number(result.ownerEmail || 0) > 0,
     });
-    const hadEmail = String(claimed.studentEmail || '').includes('@');
-    const hadPhone = Boolean(claimed.studentPhone);
+    const hadEmail = String(booking.studentEmail || '').includes('@');
+    const hadPhone = Boolean(booking.studentPhone);
     if (!result.email && !result.sms && (hadEmail || hadPhone)) {
       throw new Error('confirm-not-delivered');
     }
-    console.log('Booking confirm', bookingId, 'email', result.email, 'sms', result.sms);
+    console.log('Booking confirm', bookingId, 'email', result.email, 'sms', result.sms, 'ownerEmail', result.ownerEmail);
     return { ok: true, ...result };
   } catch (e) {
     console.error('Booking confirm failed', bookingId, e.message || 'confirm-failed');
@@ -68,6 +87,66 @@ async function deliverBookingConfirmation(bookingId) {
       bookingConfirmSentAt: FieldValue.delete(),
     });
     throw e;
+  }
+}
+
+function profileStudentName(profile) {
+  if (!profile || !profile.exists) return '';
+  return `${profile.get('firstName') || ''} ${profile.get('lastName') || ''}`.trim()
+    || String(profile.get('fullName') || profile.get('displayName') || '').trim();
+}
+
+async function hydrateBookingStudent(booking = {}) {
+  const next = { ...booking };
+  const studentId = String(booking.studentId || '').trim();
+  if (!studentId) return next;
+
+  try {
+    const profile = await getFirestore().collection('users').doc(studentId).get();
+    if (!String(next.studentName || '').trim()) {
+      next.studentName = profileStudentName(profile);
+    }
+    if (!String(next.studentEmail || '').includes('@')) {
+      const fromDoc = String((profile.exists && (profile.get('email') || profile.get('studentEmail'))) || '').trim();
+      if (fromDoc.includes('@')) next.studentEmail = fromDoc;
+    }
+    if (!String(next.studentPhone || '').trim() && profile.exists) {
+      next.studentPhone = String(profile.get('phoneNumber') || profile.get('phone') || '').trim();
+    }
+  } catch (e) {
+    console.error('Student profile lookup failed', e.code || 'lookup-failed');
+  }
+
+  if (!String(next.studentEmail || '').includes('@')) {
+    next.studentEmail = await studentMailbox(studentId);
+  }
+  if (!String(next.studentName || '').trim()) {
+    try {
+      const user = await getAuth().getUser(studentId);
+      next.studentName = String(user.displayName || '').trim();
+    } catch (e) {
+      console.error('Student auth name lookup failed', e.code || 'auth-lookup-failed');
+    }
+  }
+  return next;
+}
+
+async function studentMailbox(studentId) {
+  const id = String(studentId || '').trim();
+  if (!id) return '';
+  try {
+    const profile = await getFirestore().collection('users').doc(id).get();
+    const fromDoc = String((profile.exists && (profile.get('email') || profile.get('studentEmail'))) || '').trim();
+    if (fromDoc.includes('@')) return fromDoc;
+  } catch (e) {
+    console.error('Student email lookup failed', e.code || 'lookup-failed');
+  }
+  try {
+    const user = await getAuth().getUser(id);
+    return String(user.email || '').trim();
+  } catch (e) {
+    console.error('Student auth email lookup failed', e.code || 'auth-lookup-failed');
+    return '';
   }
 }
 
@@ -136,7 +215,7 @@ exports.sendStudentSms = onCall(
     region: 'europe-west1',
     cors: true,
     invoker: 'public',
-    timeoutSeconds: 120,
+    timeoutSeconds: 540,
     memory: '256MiB',
   },
   async (request) => {
@@ -161,17 +240,29 @@ exports.sendStudentSms = onCall(
     const notice = noticeMessage(message);
     if (!all) {
       const result = await deliverToStudent(studentId, notice);
+      const email = await studentMailbox(studentId);
+      const mailed = email
+        ? await sendOwnerNoticeMail([email], 'رسالة من معهد المعرفة', message)
+        : { sent: 0, failed: 1 };
       return {
         ok: true,
         sent: result.skipped ? 0 : 1,
         pushed: result.pushed,
         failed: result.failed,
         skipped: result.skipped ? 1 : 0,
+        emailed: mailed.sent,
+        emailFailed: mailed.failed,
       };
     }
 
     const snap = await getFirestore().collection('users').where('role', '==', 'student').get();
     const ids = snap.docs.map((row) => row.id).filter(Boolean);
+    const mailboxes = await Promise.all(ids.map((id) => studentMailbox(id)));
+    const mailPromise = sendMailToStudents(
+      mailboxes.map((email) => ({ email })),
+      'رسالة من معهد المعرفة',
+      message
+    );
     let sent = 0;
     let pushed = 0;
     let failed = 0;
@@ -194,11 +285,7 @@ exports.sendStudentSms = onCall(
         failed += result.failed || 0;
       });
     }
-    const mailed = await sendMailToStudents(
-      snap.docs.map((row) => ({ email: row.get('email') })),
-      'رسالة من معهد المعرفة',
-      message
-    );
+    const mailed = await mailPromise;
     console.log('Owner notice', 'students', sent, 'pushed', pushed, 'emailed', mailed.sent, 'failed', failed, 'skipped', skipped);
     return { ok: true, sent, pushed, failed, skipped, emailed: mailed.sent, emailFailed: mailed.failed };
   }
@@ -262,7 +349,7 @@ exports.sendLectureSmsReminders = onSchedule(
     schedule: 'every 15 minutes',
     timeZone: 'Asia/Jerusalem',
     region: 'europe-west1',
-    timeoutSeconds: 120,
+    timeoutSeconds: 300,
     memory: '256MiB',
   },
   async () => {
@@ -311,8 +398,10 @@ exports.sendLectureSmsReminders = onSchedule(
       }
 
       try {
-        const mailed = await sendReminderEmails(job);
-        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent);
+        const profile = await getFirestore().collection('users').doc(job.studentId).get();
+        const emailReminderOptIn = !(profile.exists && profile.get('emailReminderOptIn') === false);
+        const mailed = await sendReminderEmails({ ...job, emailReminderOptIn });
+        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent, 'studentEmail', emailReminderOptIn);
         if (mailed.sent > 0) {
           await ref.update({
             [emailFlag]: true,

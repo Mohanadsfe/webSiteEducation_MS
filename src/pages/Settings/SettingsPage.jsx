@@ -7,6 +7,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import PageHero from '../../components/common/PageHero';
 import ProfileEditor from '../../components/common/ProfileEditor';
 import EnableBookingNotifications from '../../components/common/EnableBookingNotifications';
+import EmailReminderOption from '../../components/common/EmailReminderOption';
 import DeleteMyAccount from '../../components/common/DeleteMyAccount';
 
 export default function SettingsPage() {
@@ -31,7 +32,7 @@ export default function SettingsPage() {
     <Container sx={{ py: 3, direction: 'rtl' }}>
       <PageHero
         title={t('اعدادات', 'הגדרות')}
-        subtitle={t('من هنا تحدّثين رقم الهاتف والاسم.', 'מכאן מעדכנים מספר טלפון ושם.')}
+        subtitle={t('من هنا تحدّثين الهاتف، وتختارين تذكير موعد الحجز بالبريد.', 'מכאן מעדכנים טלפון ובוחרים תזכורת למועד ההזמנה במייל.')}
       />
       <Paper sx={{ p: 2.5, borderRadius: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 900, mb: 0.5 }}>
@@ -44,6 +45,7 @@ export default function SettingsPage() {
           )}
         </Typography>
         <ProfileEditor />
+        <EmailReminderOption />
         <EnableBookingNotifications variant="settings" />
         <DeleteMyAccount />
       </Paper>

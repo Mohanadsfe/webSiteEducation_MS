@@ -45,6 +45,7 @@ export class NotificationService {
       `👤 الطالب / Student: ${booking.studentName || '—'}`,
       `📧 البريد / Email: ${booking.studentEmail || '—'}`,
       `📱 الهاتف / Phone: ${booking.studentPhone || '—'}`,
+      booking.studentId ? `🪪 رقم الطالب / Student id: ${booking.studentId}` : null,
       '',
       `📅 التاريخ والوقت / Date & time: ${booking.date || '—'}`,
       `⏰ المدة / Duration: ${booking.duration || booking.hours || 1} ساعة / hours`,
@@ -57,7 +58,7 @@ export class NotificationService {
       'يمكن للطالب ربط الموعد بجدول الهاتف من الرابط:',
       this.calendarLine(booking),
     ];
-    return lines.join('\n');
+    return lines.filter((line) => line != null).join('\n');
   }
 
   /**
@@ -82,6 +83,9 @@ export class NotificationService {
         ? 'قام معهد المعرفة بحجز محاضرة لك.'
         : 'تم تأكيد حجز محاضرتك في معهد المعرفة.',
       '',
+      `👤 الطالب: ${booking.studentName || '—'}`,
+      `📧 البريد: ${booking.studentEmail || '—'}`,
+      `📱 الهاتف: ${booking.studentPhone || '—'}`,
       `📅 الموعد: ${booking.date || '—'}`,
       `⏰ المدة: ${hours} ساعة`,
       booking.note ? `📝 ملاحظة: ${booking.note}` : '',
@@ -250,7 +254,8 @@ export class NotificationService {
       : [
         `مرحباً ${booking.studentName || 'طالبنا'}،`,
         '',
-        `تذكير: محاضرتك ${booking.date || '—'} (${booking.duration || booking.hours || 1} ساعة).`,
+        `تذكير من معهد المعرفة: موعد حجزك هو ${booking.date || '—'}.`,
+        `مدة المحاضرة: ${booking.duration || booking.hours || 1} ساعة.`,
         'إذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة «مواعيدي».',
         '',
         'يمكنك ربط هذه الرسالة بجدول هاتفك من الرابط، فيصلك التذكير بسهولة:',

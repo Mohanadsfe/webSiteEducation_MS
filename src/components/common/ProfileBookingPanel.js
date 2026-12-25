@@ -104,12 +104,24 @@ export default function ProfileBookingPanel({
         bookedBy: 'student',
         sameDayOnly: true,
       });
+      NotificationService.notifyOwnerOfBooking({
+        id: created.id,
+        studentId: user.uid,
+        studentName: finalName,
+        studentEmail: finalEmail,
+        studentPhone: finalPhone,
+        date: `${today} ${time}`,
+        duration: 1,
+        hours: 1,
+        status: 'confirmed',
+      }).catch((ownerErr) => console.warn('profile owner booking email', ownerErr));
       notifyBookingCreated(created.id).catch((e) => {
         console.warn('profile booking notify', e);
         NotificationService.notifyStudentBookingConfirmed({
           id: created.id,
           studentName: finalName,
           studentEmail: finalEmail,
+          studentPhone: finalPhone,
           date: `${today} ${time}`,
           duration: 1,
           hours: 1,

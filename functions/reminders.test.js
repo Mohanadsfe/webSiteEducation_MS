@@ -111,8 +111,8 @@ test('reminder text names the lesson time and booking', () => {
     when: '2026-10-27 12:00',
     body: 'محاضرتك اليوم الساعة 12:00',
   });
-  assert.equal(message.title, 'Booking Reminder');
-  assert.match(message.body, /You have an upcoming lesson at 2026-10-27 12:00\./);
+  assert.equal(message.title, 'تذكير بموعد الحجز');
+  assert.match(message.body, /تذكير بموعد حجزك: 2026-10-27 12:00\./);
   assert.equal(message.data.bookingId, 'booking-9');
   assert.equal(message.data.url, '/my-bookings');
   assert.equal(message.data.lessonAt, '2026-10-27 12:00');

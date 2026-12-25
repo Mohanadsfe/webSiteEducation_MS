@@ -3,7 +3,8 @@ import { auth } from './FirebaseService';
 
 function noticeCallable() {
   const functions = getFunctions(auth.app, 'europe-west1');
-  return httpsCallable(functions, 'sendStudentSms');
+  // Sending email to every student can take longer than the default 70s client wait.
+  return httpsCallable(functions, 'sendStudentSms', { timeout: 540000 });
 }
 
 /** Owner sends one notice to a chosen student. */
@@ -29,6 +30,9 @@ export function noticeErrorText(error) {
   }
   if (code === 'functions/permission-denied') {
     return 'الإرسال للمالك فقط.';
+  }
+  if (code === 'functions/deadline-exceeded' || /deadline-exceeded/i.test(msg)) {
+    return 'انتهت مهلة الإرسال لكل الطلاب. انتظر دقيقة ثم أعد المحاولة مرة واحدة.';
   }
   return msg || 'فشل إرسال الإشعار';
 }

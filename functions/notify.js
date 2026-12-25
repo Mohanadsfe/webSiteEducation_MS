@@ -1,6 +1,6 @@
 const { sendSms } = require('./sms');
 const { toE164, parseStart } = require('./reminders');
-const { buildBookingConfirmMail, sendStudentMail } = require('./mail');
+const { buildBookingConfirmMail, sendStudentMail, sendOwnerNoticeMail, sendOwnerBookingMail } = require('./mail');
 
 function twilioCreds() {
   return {
@@ -32,7 +32,7 @@ function bookingSmsText(appt = {}) {
 async function sendBookingConfirmation(appt = {}) {
   const when = bookingWhen(appt);
   const mail = buildBookingConfirmMail({ ...appt, when });
-  const result = { email: false, sms: false, smsSkipped: false };
+  const result = { email: false, sms: false, smsSkipped: false, ownerEmail: 0 };
 
   const email = String(appt.studentEmail || '').trim();
   if (email.includes('@')) {
@@ -41,6 +41,17 @@ async function sendBookingConfirmation(appt = {}) {
     } catch (e) {
       console.error('Booking confirm email failed', appt.id || '', e.message || 'mail-failed');
     }
+  }
+
+  if (appt.bookedBy !== 'owner' && !appt.bookingOwnerEmailSent) {
+    try {
+      const ownerMail = await sendOwnerBookingMail({ ...appt, when });
+      result.ownerEmail = ownerMail.sent || 0;
+    } catch (e) {
+      console.error('Owner booking email failed', appt.id || '', e.message || 'mail-failed');
+    }
+  } else if (appt.bookingOwnerEmailSent) {
+    result.ownerEmail = 1;
   }
 
   const phone = toE164(appt.studentPhone || '');
@@ -62,30 +73,8 @@ async function sendBookingConfirmation(appt = {}) {
 }
 
 async function sendMailToStudents(students, subject, message) {
-  const emails = [...new Set(
-    (students || [])
-      .map((row) => String(row.email || '').trim().toLowerCase())
-      .filter((email) => email.includes('@'))
-  )];
-  let sent = 0;
-  let failed = 0;
-  const size = 5;
-  for (let i = 0; i < emails.length; i += size) {
-    const chunk = emails.slice(i, i + size);
-    const results = await Promise.all(chunk.map(async (email) => {
-      try {
-        return await sendStudentMail(email, subject, message);
-      } catch (e) {
-        console.error('Student broadcast email failed', e.message || 'mail-failed');
-        return false;
-      }
-    }));
-    results.forEach((ok) => {
-      if (ok) sent += 1;
-      else failed += 1;
-    });
-  }
-  return { sent, failed, total: emails.length };
+  const emails = (students || []).map((row) => row.email);
+  return sendOwnerNoticeMail(emails, subject, message);
 }
 
 module.exports = {
@@ -93,4 +82,5 @@ module.exports = {
   bookingSmsText,
   sendBookingConfirmation,
   sendMailToStudents,
+  sendOwnerNoticeMail,
 };
