@@ -106,7 +106,7 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
       >
         {busy
           ? t('جارٍ إرسال طلب الإلغاء...', 'שולח בקשת ביטול...')
-          : t('إرسال طلب الإلغاء عبر واتساب', 'שליחת בקשת ביטול בוואטסאפ')}
+          : t('واتساب: أريد إلغاء هذا الحجز', 'וואטסאפ: אני רוצה לבטל את ההזמנה')}
       </Button>
       {error ? (
         <Typography color="error" sx={{ display: 'block', fontWeight: 800 }}>
