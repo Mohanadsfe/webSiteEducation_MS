@@ -60,6 +60,33 @@ export function buildBookingWhatsAppText({
   ].filter(Boolean).join('\n');
 }
 
+/** Student cancel request sent to the institute WhatsApp, with the booking details. */
+export function buildCancelBookingWhatsAppText({
+  studentName,
+  studentPhone,
+  studentEmail,
+  date,
+  duration,
+  title,
+  note,
+  bookingId,
+} = {}) {
+  const hours = duration || 1;
+  return [
+    'معهد المعرفة — MS Education',
+    'أريد إلغاء حجزي.',
+    '',
+    `الطالب: ${studentName || '—'}`,
+    `الهاتف: ${studentPhone || '—'}`,
+    studentEmail ? `البريد: ${studentEmail}` : '',
+    `الموعد: ${date || '—'}`,
+    `المحاضرة: ${title || 'محاضرة'}`,
+    `المدة: ${hours} ساعة`,
+    bookingId ? `رقم الحجز: ${bookingId}` : '',
+    note ? `ملاحظة: ${note}` : '',
+  ].filter(Boolean).join('\n');
+}
+
 /** Digits only for wa.me — keep leading country code when possible */
 export function normalizePhoneForWhatsApp(phone) {
   let digits = String(phone || '').replace(/\D/g, '');
