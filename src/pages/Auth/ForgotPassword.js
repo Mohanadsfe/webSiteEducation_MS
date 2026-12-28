@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Button, TextField, Typography, Container, Paper, Box,
   Alert, CircularProgress, Link
@@ -8,31 +8,45 @@ import { InputAdornment } from '@mui/material';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../services/FirebaseService';
 import { useNavigate } from 'react-router-dom';
-import useErrorHandler from '../../hooks/useErrorHandler';
+import { getUserFriendlyError } from '../../utils/ErrorMessages';
 import './ForgotPassword.css';
 
 function ForgotPassword() {
   const navigate = useNavigate();
-  const { error, isLoading, handleError, clearError, executeWithErrorHandling } = useErrorHandler();
-  
+  const sendingRef = useRef(false);
+
   const [email, setEmail] = useState('');
   const [isEmailSent, setIsEmailSent] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleForgotPassword = async () => {
-    clearError();
-    
-    if (!email.trim()) {
-      handleError(new Error('يرجى إدخال البريد الإلكتروني'));
+    if (sendingRef.current || isLoading || isEmailSent) return;
+
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError('يرجى إدخال البريد الإلكتروني');
+      return;
+    }
+    if (!trimmed.includes('@')) {
+      setError('البريد الإلكتروني غير صالح. يرجى التحقق من صحة البريد الإلكتروني.');
       return;
     }
 
-    const result = await executeWithErrorHandling(async () => {
-      await sendPasswordResetEmail(auth, email.trim());
+    sendingRef.current = true;
+    setIsLoading(true);
+    setError('');
+    try {
+      await sendPasswordResetEmail(auth, trimmed, {
+        url: `${window.location.origin}/login`,
+        handleCodeInApp: false,
+      });
       setIsEmailSent(true);
-    });
-
-    if (result.success) {
-      // Success handled above
+    } catch (e) {
+      setError(getUserFriendlyError(e, 'auth'));
+    } finally {
+      sendingRef.current = false;
+      setIsLoading(false);
     }
   };
 
@@ -44,7 +58,6 @@ function ForgotPassword() {
 
   return (
     <Box className="forgot-password-container">
-      {/* Instagram Icon */}
       <Box
         sx={{
           position: 'fixed',
@@ -73,8 +86,8 @@ function ForgotPassword() {
             }
           }}
         >
-          <EmailIcon sx={{ 
-            fontSize: 30, 
+          <EmailIcon sx={{
+            fontSize: 30,
             color: '#E4405F',
             transition: 'all 0.3s ease'
           }} />
@@ -83,7 +96,6 @@ function ForgotPassword() {
 
       <Container maxWidth="sm" className="forgot-password-form-container">
         <Paper elevation={3} className="forgot-password-form-paper">
-          {/* Back Button */}
           <Box sx={{ mb: 2 }}>
             <Button
               startIcon={<ArrowBackIcon />}
@@ -94,7 +106,6 @@ function ForgotPassword() {
             </Button>
           </Box>
 
-          {/* Header */}
           <Box sx={{ textAlign: 'center', mb: 3 }}>
             <Box sx={{
               display: 'inline-flex',
@@ -109,7 +120,7 @@ function ForgotPassword() {
             }}>
               <EmailIcon sx={{ fontSize: 35, color: 'white' }} />
             </Box>
-            <Typography variant="h4" sx={{ 
+            <Typography variant="h4" sx={{
               fontWeight: 700,
               background: 'linear-gradient(135deg, #1976d2, #00c853)',
               backgroundClip: 'text',
@@ -124,21 +135,18 @@ function ForgotPassword() {
             </Typography>
           </Box>
 
-          {/* Success Message */}
           {isEmailSent && (
             <Alert severity="success" sx={{ mb: 3 }}>
-              تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني. يرجى التحقق من صندوق الوارد.
+              تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني. لن يُرسل رابط آخر من هذه الصفحة.
             </Alert>
           )}
 
-          {/* Error Display */}
           {error && (
             <Alert severity="error" sx={{ mb: 3 }}>
               {error}
             </Alert>
           )}
 
-          {/* Email Input */}
           <TextField
             fullWidth
             label="البريد الإلكتروني"
@@ -158,7 +166,6 @@ function ForgotPassword() {
             sx={{ mb: 3 }}
           />
 
-          {/* Submit Button */}
           <Button
             fullWidth
             variant="contained"
@@ -170,7 +177,6 @@ function ForgotPassword() {
             {isLoading ? 'جاري الإرسال...' : isEmailSent ? 'تم الإرسال' : 'إرسال رابط إعادة التعيين'}
           </Button>
 
-          {/* Login Link */}
           <Box sx={{ textAlign: 'center', mt: 3 }}>
             <Typography variant="body2" color="text.secondary">
               تذكرت كلمة المرور؟{' '}
@@ -178,7 +184,7 @@ function ForgotPassword() {
                 component="button"
                 variant="body2"
                 onClick={() => navigate('/login')}
-                sx={{ 
+                sx={{
                   color: '#1976d2',
                   textDecoration: 'none',
                   '&:hover': { textDecoration: 'underline' }

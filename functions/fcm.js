@@ -30,16 +30,16 @@ function tokensForStudent(tokensByStudent, studentId) {
 
 function reminderMessage(job) {
   const when = String((job && job.when) || '').trim();
-  const english = when
-    ? `You have an upcoming lesson at ${when}.`
-    : 'You have an upcoming lesson.';
+  const arabic = when
+    ? `تذكير بموعد حجزك: ${when}.`
+    : 'تذكير بموعد حجزك.';
   const detail = String((job && job.body) || '').trim();
-  const body = detail ? `${english}\n${detail}` : english;
+  const body = detail ? `${arabic}\n${detail}` : arabic;
   return {
-    title: 'Booking Reminder',
+    title: 'تذكير بموعد الحجز',
     body,
     data: {
-      title: 'Booking Reminder',
+      title: 'تذكير بموعد الحجز',
       body,
       url: BOOKING_URL,
       bookingId: String((job && job.id) || ''),

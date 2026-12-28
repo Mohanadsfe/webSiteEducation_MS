@@ -488,6 +488,7 @@ export default function TeacherDashboard() {
                     a.status === 'completed' ? 'مكتمل' :
                     a.status === 'cancelled' ? 'ملغى' :
                     a.status === 'rejected' ? 'مرفوض' :
+                    a.status === 'cancellation_pending' ? 'إلغاء قيد الموافقة' :
                     'مؤكّد';
                   return (
                     <TableRow key={a.id} hover>
@@ -506,6 +507,7 @@ export default function TeacherDashboard() {
                           label={statusLabel}
                           color={
                             a.status === 'cancelled' || a.status === 'rejected' ? 'default' :
+                            a.status === 'cancellation_pending' ? 'warning' :
                             a.status === 'completed' ? 'primary' : 'success'
                           }
                           size="small"

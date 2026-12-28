@@ -30,7 +30,7 @@ test('a lesson is reminded 36 hours before the booked day, then 3 hours before t
   assert.equal(at36[0].kind, 'hours36');
   assert.equal(at36[0].when, '2026-12-28 16:00');
   assert.match(at36[0].body, /٣٦ ساعة/);
-  assert.match(at36[0].body, /ألغِ الحجز/);
+  assert.match(at36[0].body, /طلب إلغاء الحجز/);
 
   const still36 = selectSmsJobs([lecture], new Date('2026-12-27T09:00:00Z'));
   assert.equal(still36.length, 1);
@@ -111,8 +111,8 @@ test('reminder text names the lesson time and booking', () => {
     when: '2026-10-27 12:00',
     body: 'محاضرتك اليوم الساعة 12:00',
   });
-  assert.equal(message.title, 'Booking Reminder');
-  assert.match(message.body, /You have an upcoming lesson at 2026-10-27 12:00\./);
+  assert.equal(message.title, 'تذكير بموعد الحجز');
+  assert.match(message.body, /تذكير بموعد حجزك: 2026-10-27 12:00\./);
   assert.equal(message.data.bookingId, 'booking-9');
   assert.equal(message.data.url, '/my-bookings');
   assert.equal(message.data.lessonAt, '2026-10-27 12:00');

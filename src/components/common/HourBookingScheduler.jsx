@@ -307,6 +307,7 @@ export default function HourBookingScheduler() {
       ));
       NotificationService.notifyOwnerOfBooking({
         id: created.id,
+        studentId: user.uid,
         studentName,
         studentEmail,
         studentPhone,
@@ -321,6 +322,7 @@ export default function HourBookingScheduler() {
           id: created.id,
           studentName,
           studentEmail,
+          studentPhone,
           date: `${selectedDay} ${selectedSlot}`,
           duration,
           hours: duration,
