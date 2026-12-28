@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button, Stack, Typography } from '@mui/material';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import AppointmentsService, {
@@ -26,8 +26,21 @@ function cancelWhatsAppMessage(booking) {
   });
 }
 
-function openOwnerCancelWhatsApp(booking) {
-  window.open(buildWhatsAppUrl(cancelWhatsAppMessage(booking)), '_blank', 'noopener,noreferrer');
+function cancelErrorText(error, t) {
+  const code = String(error?.code || '').toLowerCase();
+  const message = String(error?.message || '').trim();
+  if (
+    code.includes('internal')
+    || code.includes('not-found')
+    || message.toLowerCase() === 'internal'
+    || message.toLowerCase() === 'not-found'
+  ) {
+    return t(
+      'تعذر تسجيل طلب الإلغاء في النظام. أرسل رسالة واتساب للإدارة مع تفاصيل الحجز.',
+      'לא ניתן לרשום את בקשת הביטול במערכת. שלחו להנהלה הודעת וואטסאפ עם פרטי ההזמנה.'
+    );
+  }
+  return message || t('فشل إرسال طلب الإلغاء', 'שליחת בקשת הביטול נכשלה');
 }
 
 /** Students can only request cancellation. Management must approve before the hour is freed. */
@@ -35,14 +48,17 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const whatsappUrl = useMemo(
+    () => buildWhatsAppUrl(cancelWhatsAppMessage(booking)),
+    [booking]
+  );
 
   if (isCancelledAppointment(booking)) return null;
 
   const pending = isCancellationPending(booking);
   const canRequest = studentCanCancelBooking(booking);
 
-  const sendWhatsApp = async () => {
-    openOwnerCancelWhatsApp(booking);
+  const submitRequest = async () => {
     if (pending || !canRequest) return;
     setBusy(true);
     setError('');
@@ -50,25 +66,27 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
       await AppointmentsService.requestBookingCancellation(booking.id);
       onCancelled?.(booking.id);
     } catch (e) {
-      setError(e?.message || t('فشل إرسال طلب الإلغاء', 'שליחת בקשת הביטול נכשלה'));
+      setError(cancelErrorText(e, t));
     } finally {
       setBusy(false);
     }
   };
 
-  const requestCancel = async () => {
-    openOwnerCancelWhatsApp(booking);
-    setBusy(true);
-    setError('');
-    try {
-      await AppointmentsService.requestBookingCancellation(booking.id);
-      onCancelled?.(booking.id);
-    } catch (e) {
-      setError(e?.message || t('فشل إرسال طلب الإلغاء', 'שליחת בקשת הביטול נכשלה'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const whatsappButton = (
+    <Button
+      variant="contained"
+      fullWidth={fullWidth}
+      component="a"
+      href={whatsappUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      startIcon={<WhatsApp />}
+      onClick={submitRequest}
+      sx={{ fontWeight: 900, bgcolor: '#128C7E', '&:hover': { bgcolor: '#0f7a6d' } }}
+    >
+      {t('واتساب: أريد إلغاء هذا الحجز', 'וואטסאפ: אני רוצה לבטל את ההזמנה')}
+    </Button>
+  );
 
   if (pending) {
     return (
@@ -79,15 +97,7 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
             'בקשת הביטול בבדיקה. ההזמנה נשארת מאושרת עד החלטת ההנהלה.'
           )}
         </Typography>
-        <Button
-          variant="contained"
-          fullWidth={fullWidth}
-          startIcon={<WhatsApp />}
-          onClick={() => openOwnerCancelWhatsApp(booking)}
-          sx={{ fontWeight: 900, bgcolor: '#128C7E', '&:hover': { bgcolor: '#0f7a6d' } }}
-        >
-          {t('واتساب: أريد إلغاء هذا الحجز', 'וואטסאפ: אני רוצה לבטל את ההזמנה')}
-        </Button>
+        {whatsappButton}
       </Stack>
     );
   }
@@ -109,22 +119,16 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
         variant="contained"
         color="error"
         fullWidth={fullWidth}
-        disabled={busy}
-        onClick={requestCancel}
+        component="a"
+        href={whatsappUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={submitRequest}
         sx={{ fontWeight: 900 }}
       >
         {busy ? t('جارٍ إرسال الطلب...', 'שולח בקשה...') : t('طلب إلغاء الحجز', 'בקשת ביטול הזמנה')}
       </Button>
-      <Button
-        variant="contained"
-        fullWidth={fullWidth}
-        disabled={busy}
-        startIcon={<WhatsApp />}
-        onClick={sendWhatsApp}
-        sx={{ fontWeight: 900, bgcolor: '#128C7E', '&:hover': { bgcolor: '#0f7a6d' } }}
-      >
-        {t('واتساب: أريد إلغاء هذا الحجز', 'וואטסאפ: אני רוצה לבטל את ההזמנה')}
-      </Button>
+      {whatsappButton}
       {error ? (
         <Typography color="error" sx={{ display: 'block', fontWeight: 800 }}>
           {error}
