@@ -1,5 +1,4 @@
 import {
-  setDoc,
   addDoc,
   collection,
   deleteDoc,
@@ -7,7 +6,6 @@ import {
   getDocs,
   onSnapshot,
   query,
-  increment,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -27,6 +25,7 @@ const BLOCKING_STATUSES = new Set([
   'active',
   'paid',
   'approved',
+  'cancellation_pending',
 ]);
 
 function toMillis(value) {
@@ -104,6 +103,10 @@ export function isCancelledAppointment(appt) {
     || status === 'revoked';
 }
 
+export function isCancellationPending(appt) {
+  return String(appt?.status || '').toLowerCase() === 'cancellation_pending';
+}
+
 export function isBlockingAppointment(appt) {
   if (isAppointmentExpired(appt)) return false;
   const status = String(appt?.status || '').toLowerCase();
@@ -123,13 +126,14 @@ export function isBlockingAppointment(appt) {
   );
 }
 
-/** Student may cancel on the site only when the lecture is more than 24 hours away. */
-export const STUDENT_CANCEL_LEAD_MS = 24 * 60 * 60 * 1000;
+/** Student may request cancellation only when at least 36 hours remain before the booking datetime. */
+export const STUDENT_CANCEL_LEAD_MS = 36 * 60 * 60 * 1000;
 
 export function studentCanCancelBooking(appt, nowMs = Date.now()) {
   const start = parseAppointmentStart(appt);
   if (!start) return false;
-  return start.valueOf() - nowMs > STUDENT_CANCEL_LEAD_MS;
+  if (isCancelledAppointment(appt) || isCancellationPending(appt)) return false;
+  return start.valueOf() - nowMs >= STUDENT_CANCEL_LEAD_MS;
 }
 
 function startAtFromPayload(payload) {
@@ -355,38 +359,27 @@ export class AppointmentsService {
     await this.updateBooking(bookingId, patch);
   }
 
-  static async writeCancel(bookingId, uid) {
-    await updateDoc(doc(db, 'appointments', bookingId), {
-      status: 'cancelled',
-      cancelKind: 'student',
-      countsAsUsed: false,
-      cancelledAt: new Date(),
-      cancelledBy: 'student',
-      updatedAt: new Date(),
-    });
-    try {
-      await setDoc(doc(db, 'users', uid), {
-        earlyCancelCount: increment(1),
-        updatedAt: new Date(),
-      }, { merge: true });
-    } catch (e) {
-      console.warn('Cancel saved, counter update failed', e?.code || 'counter');
-    }
-  }
-
-  /** Student cancel at any time. Status cancelled frees the hour on the schedule. */
-  static async cancelMyBooking(bookingId) {
+  /** Student cancellation is a pending request. The hour stays reserved until management decides. */
+  static async requestBookingCancellation(bookingId) {
     const uid = auth.currentUser?.uid;
     if (!uid || !bookingId) throw new Error('يجب تسجيل الدخول');
-    try {
-      await this.writeCancel(bookingId, uid);
-      return { ok: true };
-    } catch (writeErr) {
-      const functions = getFunctions(app, 'europe-west1');
-      const cancel = httpsCallable(functions, 'cancelMyBooking');
-      const res = await cancel({ bookingId });
-      return res.data || { ok: true, fallback: true, detail: writeErr?.code || 'write' };
-    }
+    const functions = getFunctions(app, 'europe-west1');
+    const requestCancel = httpsCallable(functions, 'requestBookingCancellation');
+    const res = await requestCancel({ bookingId });
+    return res.data || { ok: true, status: 'cancellation_pending' };
+  }
+
+  static async cancelMyBooking(bookingId) {
+    return this.requestBookingCancellation(bookingId);
+  }
+
+  /** Management approves or rejects a pending cancellation. */
+  static async decideBookingCancellation(bookingId, decision) {
+    if (!bookingId) throw new Error('اختر الحجز');
+    const functions = getFunctions(app, 'europe-west1');
+    const decide = httpsCallable(functions, 'decideBookingCancellation');
+    const res = await decide({ bookingId, decision });
+    return res.data || { ok: true, decision };
   }
 
   /** Hard-delete from Firestore immediately (owner/teacher). */

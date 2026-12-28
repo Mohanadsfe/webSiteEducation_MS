@@ -119,14 +119,10 @@ service cloud.firestore {
             && request.resource.data.studentId == resource.data.studentId
             && request.resource.data.status == resource.data.status
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['studentName', 'studentPhone', 'updatedAt']))
-        // Student may cancel their own booking at any time. The hour then leaves the schedule.
-        || (signedIn()
-            && resource.data.studentId == request.auth.uid
-            && request.resource.data.studentId == resource.data.studentId
-            && request.resource.data.status == 'cancelled');
-      // Owner/teacher may delete any booking. A student cancels through the
-      // cancelMyBooking function so the counter and the 3-time limit stay true.
+                .hasOnly(['studentName', 'studentPhone', 'updatedAt']));
+      // Owner/teacher may delete any booking. A student cannot change status.
+      // Cancellation requests go through requestBookingCancellation and stay pending
+      // until management approves or rejects them.
       // Signed-in users may still purge past 90-day retention.
       allow delete: if isTeacher()
         || isOwnerEmail()
@@ -136,6 +132,11 @@ service cloud.firestore {
         || (signedIn()
             && resource.data.createdAt != null
             && request.time >= resource.data.createdAt + duration.value(90, 'd'));
+    }
+
+    match /cancellationRequests/{id} {
+      allow read: if isOwnerEmail();
+      allow write: if false;
     }
 
     match /notifications/{id} {

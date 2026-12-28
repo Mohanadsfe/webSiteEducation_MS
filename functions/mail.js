@@ -65,8 +65,8 @@ function buildReminderMail(job) {
       '',
       `تذكير من معهد المعرفة: موعد حجزك هو ${job.when || '—'}.`,
       `مدة المحاضرة: ${job.duration || 1} ساعة.`,
-      'إذا لم ترد هذه المحاضرة، ألغِ الحجز من صفحة «مواعيدي».',
-      'بعد الإلغاء تختفي تفاصيل الحجز وتعود الساعة إلى الجدول.',
+      'إذا لم ترد هذه المحاضرة، اطلب إلغاء الحجز من صفحة «مواعيدي» قبل ٣٦ ساعة على الأقل من موعد الحجز.',
+      'الطلب لا يلغي الحجز إلا بعد موافقة الإدارة.',
       '',
       calendarNote,
       '',
@@ -77,7 +77,7 @@ function buildReminderMail(job) {
       '',
       studentBlock(job),
       '',
-      'طُلب من الطالب الإلغاء من «مواعيدي» إذا لم يرد المحاضرة.',
+      'طُلب من الطالب طلب الإلغاء من «مواعيدي» إذا لم يرد المحاضرة. الإلغاء يحتاج موافقة الإدارة.',
     ].join('\n'),
   };
 }
@@ -98,7 +98,7 @@ function buildBookingConfirmMail(booking = {}) {
       booking.note ? `ملاحظة: ${booking.note}` : '',
       '',
       'راجع صفحة «مواعيدي» في الموقع.',
-      'إذا لم ترد هذه المحاضرة، يمكنك إلغاء الحجز من «مواعيدي».',
+      'إذا لم ترد هذه المحاضرة، يمكنك طلب إلغاء الحجز من «مواعيدي». الإلغاء يتم بعد موافقة الإدارة.',
       '',
       'معهد المعرفة',
     ].filter(Boolean).join('\n'),
@@ -202,23 +202,34 @@ async function postMail(to, subject, message, cc) {
 
 async function sendReminderEmails(job) {
   const mail = buildReminderMail(job);
-  const targets = [];
   const studentEmail = String(job.studentEmail || '').trim();
-  if (job.emailReminderOptIn !== false && studentEmail.includes('@')) {
-    targets.push({ to: studentEmail, body: mail.student });
-  }
-  OWNERS.forEach((owner) => targets.push({ to: owner, body: mail.owner }));
-
+  const studentWanted = job.emailReminderOptIn !== false && studentEmail.includes('@');
   let sent = 0;
-  for (const row of targets) {
+  let studentSent = false;
+
+  if (studentWanted) {
     try {
-      const ok = await postMail(row.to, mail.subject, row.body);
+      studentSent = await postMail(studentEmail, mail.subject, mail.student);
+      if (studentSent) sent += 1;
+    } catch (e) {
+      console.error('Reminder email failed', job.id, e.message || 'mail-failed');
+    }
+  }
+
+  for (const owner of OWNERS) {
+    try {
+      const ok = await postMail(owner, mail.subject, mail.owner);
       if (ok) sent += 1;
     } catch (e) {
       console.error('Reminder email failed', job.id, e.message || 'mail-failed');
     }
   }
-  return { sent };
+
+  return {
+    sent,
+    studentSent,
+    studentSkipped: !studentWanted,
+  };
 }
 
 module.exports = {

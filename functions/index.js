@@ -1,5 +1,5 @@
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -11,6 +11,14 @@ const { deleteAccountData } = require('./account');
 const { getAuth } = require('firebase-admin/auth');
 const { sendSms } = require('./sms');
 const { sendBookingConfirmation, sendMailToStudents, sendOwnerNoticeMail } = require('./notify');
+const {
+  submitCancellationRequest,
+  decideCancellation,
+  handleWhatsAppDecision,
+  twilioRequestValid,
+  managementWhatsAppMatches,
+  whatsappCreds,
+} = require('./cancellation');
 
 const OWNER_EMAILS = new Set([
   'safi89099@gmail.com',
@@ -27,6 +35,11 @@ const EMAIL_FLAG = {
   hours36: 'reminderHours36EmailSent',
   hours3: 'reminderHours3EmailSent',
 };
+const EMAIL_ATTEMPT_FLAG = {
+  hours36: 'reminderHours36EmailAttempts',
+  hours3: 'reminderHours3EmailAttempts',
+};
+const MAX_REMINDER_EMAIL_ATTEMPTS = 3;
 
 async function claimBookingConfirm(bookingId) {
   const db = getFirestore();
@@ -401,13 +414,18 @@ exports.sendLectureSmsReminders = onSchedule(
         const profile = await getFirestore().collection('users').doc(job.studentId).get();
         const emailReminderOptIn = !(profile.exists && profile.get('emailReminderOptIn') === false);
         const mailed = await sendReminderEmails({ ...job, emailReminderOptIn });
-        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent, 'studentEmail', emailReminderOptIn);
-        if (mailed.sent > 0) {
-          await ref.update({
+        const attemptFlag = EMAIL_ATTEMPT_FLAG[job.kind];
+        const attempts = Number(appt[attemptFlag] || 0) + 1;
+        const studentDone = Boolean(mailed.studentSent || mailed.studentSkipped);
+        const stopSending = studentDone || attempts >= MAX_REMINDER_EMAIL_ATTEMPTS;
+        console.log('Reminder email', job.id, job.kind, 'sent', mailed.sent, 'studentEmail', emailReminderOptIn, 'attempts', attempts);
+        await ref.update({
+          [attemptFlag]: attempts,
+          ...(stopSending ? {
             [emailFlag]: true,
             [`${emailFlag}At`]: new Date(),
-          });
-        }
+          } : {}),
+        });
       } catch (e) {
         console.error('Reminder email failed', job.id, job.kind, e.message || 'mail-failed');
       }
@@ -461,55 +479,137 @@ exports.deleteMyAccount = onCall(
   }
 );
 
-/** Student cancel at any time. The hour is no longer reserved. */
-exports.cancelMyBooking = onCall(
-  {
-    region: 'europe-west1',
-    cors: true,
-    invoker: 'public',
-    timeoutSeconds: 60,
-    memory: '256MiB',
-  },
+const cancellationCall = {
+  region: 'europe-west1',
+  cors: true,
+  invoker: 'public',
+  timeoutSeconds: 60,
+  memory: '256MiB',
+};
+
+function cancellationRequestError(outcome) {
+  if (outcome?.error === 'not-found') throw new HttpsError('not-found', 'الحجز غير موجود');
+  if (outcome?.error === 'denied') throw new HttpsError('permission-denied', 'هذا الحجز ليس لك');
+  if (outcome?.error === 'closed') throw new HttpsError('failed-precondition', 'هذا الحجز ملغى');
+  if (outcome?.error === 'duplicate') {
+    throw new HttpsError('already-exists', 'يوجد طلب إلغاء قيد المراجعة لهذا الحجز');
+  }
+  if (outcome?.error === 'too-late') {
+    throw new HttpsError('failed-precondition', 'يمكن طلب الإلغاء فقط قبل ٣٦ ساعة على الأقل من موعد الحجز');
+  }
+}
+
+/** Student asks to cancel. The booking stays active until management decides. */
+async function handleCancellationRequest(request) {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول');
+  }
+  const bookingId = String(request.data?.bookingId || '').trim();
+  if (!bookingId) {
+    throw new HttpsError('invalid-argument', 'اختر الحجز');
+  }
+  let outcome;
+  try {
+    outcome = await submitCancellationRequest(getFirestore(), request.auth.uid, bookingId);
+  } catch (e) {
+    console.error('Cancellation request failed', e.code || 'request-failed');
+    throw new HttpsError('internal', 'تعذر إرسال طلب الإلغاء');
+  }
+  cancellationRequestError(outcome);
+  return outcome;
+}
+
+exports.requestBookingCancellation = onCall(cancellationCall, handleCancellationRequest);
+/** Old clients still call this name. It now only opens a pending request. */
+exports.cancelMyBooking = onCall(cancellationCall, handleCancellationRequest);
+
+exports.decideBookingCancellation = onCall(
+  cancellationCall,
   async (request) => {
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول');
     }
+    const email = String(request.auth.token.email || '').toLowerCase();
+    if (!OWNER_EMAILS.has(email)) {
+      throw new HttpsError('permission-denied', 'قرار الإلغاء للإدارة فقط');
+    }
     const bookingId = String(request.data?.bookingId || '').trim();
+    const decision = String(request.data?.decision || '').trim().toLowerCase();
     if (!bookingId) {
       throw new HttpsError('invalid-argument', 'اختر الحجز');
     }
-    const db = getFirestore();
-    const ref = db.collection('appointments').doc(bookingId);
-    const userRef = db.collection('users').doc(request.auth.uid);
+    if (decision !== 'approved' && decision !== 'rejected') {
+      throw new HttpsError('invalid-argument', 'اختر الموافقة أو الرفض');
+    }
     let outcome;
     try {
-      outcome = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(ref);
-        if (!snap.exists) return { error: 'not-found' };
-        if (snap.get('studentId') !== request.auth.uid) return { error: 'denied' };
-        const status = String(snap.get('status') || '').toLowerCase();
-        if (['cancelled', 'canceled', 'rejected', 'revoked'].includes(status)) {
-          return { ok: true, kind: 'cancelled', already: true };
-        }
-        tx.update(ref, {
-          status: 'cancelled',
-          cancelKind: 'student',
-          countsAsUsed: false,
-          cancelledAt: new Date(),
-          cancelledBy: 'student',
-          updatedAt: new Date(),
-        });
-        tx.set(userRef, {
-          earlyCancelCount: FieldValue.increment(1),
-        }, { merge: true });
-        return { ok: true, kind: 'student' };
+      outcome = await decideCancellation(getFirestore(), {
+        bookingId,
+        decision,
+        decidedBy: email,
       });
     } catch (e) {
-      console.error('Cancel booking failed', e.code || 'cancel-failed');
-      throw new HttpsError('internal', 'تعذر إلغاء الحجز');
+      console.error('Cancellation decision failed', e.code || 'decide-failed');
+      throw new HttpsError('internal', 'تعذر حفظ قرار الإلغاء');
     }
     if (outcome?.error === 'not-found') throw new HttpsError('not-found', 'الحجز غير موجود');
-    if (outcome?.error === 'denied') throw new HttpsError('permission-denied', 'هذا الحجز ليس لك');
+    if (outcome?.error === 'not-pending') {
+      throw new HttpsError('failed-precondition', 'لا يوجد طلب إلغاء قيد المراجعة');
+    }
+    if (outcome?.error === 'invalid') throw new HttpsError('invalid-argument', 'اختر الموافقة أو الرفض');
     return outcome;
+  }
+);
+
+/** Twilio WhatsApp inbound webhook. APPROVE / REJECT only from the management number. */
+exports.whatsappCancellationWebhook = onRequest(
+  {
+    region: 'europe-west1',
+    cors: false,
+    invoker: 'public',
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).send('Method Not Allowed');
+      return;
+    }
+    const creds = whatsappCreds();
+    if (!req.body || typeof req.body !== 'object' || Buffer.isBuffer(req.body)) {
+      const raw = typeof req.body === 'string'
+        ? req.body
+        : (req.rawBody ? req.rawBody.toString() : '');
+      req.body = Object.fromEntries(new URLSearchParams(raw));
+    }
+    if (!twilioRequestValid(req, creds)) {
+      console.error('WhatsApp webhook rejected: invalid Twilio signature');
+      res.status(403).send('Forbidden');
+      return;
+    }
+    const from = String(req.body?.From || '');
+    if (!managementWhatsAppMatches(from, creds.to)) {
+      console.error('WhatsApp webhook rejected: sender is not management');
+      res.status(403).send('Forbidden');
+      return;
+    }
+
+    let outcome;
+    try {
+      outcome = await handleWhatsAppDecision(getFirestore(), req.body || {});
+    } catch (e) {
+      console.error('WhatsApp cancellation decision failed', e.message || 'decide-failed');
+      res.status(500).type('text/xml').send('<Response></Response>');
+      return;
+    }
+
+    if (outcome?.error === 'need-code') {
+      console.log('WhatsApp cancellation needs a request code');
+    } else if (outcome?.error && outcome.error !== 'ignored') {
+      console.log('WhatsApp cancellation ignored', outcome.error);
+    } else if (outcome?.ok) {
+      console.log('WhatsApp cancellation', outcome.decision);
+    }
+    res.status(200).type('text/xml').send('<Response></Response>');
   }
 );

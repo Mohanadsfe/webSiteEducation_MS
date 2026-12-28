@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Container, Typography, Box, Stack, Button, CircularProgress, Alert, ToggleButton, ToggleButtonGroup, IconButton, TextField
+  Container, Typography, Box, Stack, Button, CircularProgress, Alert, ToggleButton, ToggleButtonGroup, IconButton, TextField, Autocomplete
 } from '@mui/material';
 import {
   EventNote, ArrowBack, AccessTime, Person, Phone, Email, CalendarMonth, Add, Delete
@@ -16,6 +16,7 @@ import AppointmentsService, {
   parseAppointmentStart,
 } from '../../services/AppointmentsService';
 import CancelBookingButton from '../../components/common/CancelBookingButton';
+import CancellationDecisionButtons from '../../components/common/CancellationDecisionButtons';
 import { isOwnerAdminEmail } from '../../constants/admin';
 import { useLanguage } from '../../context/LanguageContext';
 import UsersService from '../../services/UsersService';
@@ -24,6 +25,46 @@ import StudentBookingCounts from '../../components/common/StudentBookingCounts';
 import StudentBundleStatus from '../../components/common/StudentBundleStatus';
 import { bookingStats } from '../../services/bookingStats';
 
+function studentLabel(s) {
+  if (!s) return '';
+  const name = `${s.firstName || ''} ${s.lastName || ''}`.trim() || s.displayName || s.fullName || '';
+  return name ? `${name} — ${s.email || ''}` : (s.email || s.id);
+}
+
+function studentSearchText(s) {
+  if (!s) return '';
+  return [
+    s.firstName,
+    s.lastName,
+    s.displayName,
+    s.fullName,
+    s.email,
+    s.phoneNumber,
+    s.phone,
+    s.id,
+  ].filter(Boolean).join(' ').toLowerCase();
+}
+
+function bookingMatchesStudent(booking, student) {
+  if (!booking || !student) return false;
+  if (booking.studentId && booking.studentId === student.id) return true;
+  const email = String(student.email || '').trim().toLowerCase();
+  return Boolean(email && String(booking.studentEmail || '').trim().toLowerCase() === email);
+}
+
+function bookingMatchesQuery(booking, q, students, selectedStudent) {
+  if (selectedStudent) return bookingMatchesStudent(booking, selectedStudent);
+  if (!q) return false;
+  const student = students.find((s) => s.id === booking.studentId);
+  const hay = [
+    booking.studentName,
+    booking.studentEmail,
+    booking.studentPhone,
+    studentSearchText(student),
+  ].filter(Boolean).join(' ').toLowerCase();
+  return hay.includes(q) || q.split(/\s+/).every((tok) => hay.includes(tok));
+}
+
 function statusMeta(status, t) {
   const s = String(status || '').toLowerCase();
   if (s === 'rejected' || s === 'cancelled' || s === 'canceled') {
@@ -31,6 +72,13 @@ function statusMeta(status, t) {
       label: t('ملغى', 'בוטל'),
       color: '#b91c1c',
       bg: 'rgba(198, 40, 40, 0.12)',
+    };
+  }
+  if (s === 'cancellation_pending') {
+    return {
+      label: t('إلغاء قيد الموافقة', 'ביטול ממתין לאישור'),
+      color: '#b45309',
+      bg: 'rgba(180, 83, 9, 0.14)',
     };
   }
   // Bookings are accepted immediately — no owner wait
@@ -177,6 +225,10 @@ function BookingCard({ booking, isOwner, t, onDelete, onCancelled }) {
             )}
           </Stack>
         )}
+
+        {isOwner && (
+          <CancellationDecisionButtons booking={booking} />
+        )}
       </Box>
     </Box>
   );
@@ -191,6 +243,8 @@ export default function MyBookingsPage() {
   const [isOwner, setIsOwner] = useState(false);
   const [filter, setFilter] = useState('upcoming');
   const [nameQuery, setNameQuery] = useState('');
+  const [students, setStudents] = useState([]);
+  const [selectedStudent, setSelectedStudent] = useState(null);
 
   const deleteBookingNow = async (id) => {
     if (!window.confirm(t('حذف هذا الحجز فوراً؟', 'למחוק הזמנה זו מיד?'))) return;
@@ -217,6 +271,13 @@ export default function MyBookingsPage() {
       const profile = await UsersService.getUser(user.uid);
       const owner = isOwnerAdminEmail(user.email) || profile?.role === 'teacher';
       setIsOwner(owner);
+      if (owner) {
+        UsersService.getAllStudents()
+          .then(setStudents)
+          .catch((e) => console.error(e));
+      } else {
+        setStudents([]);
+      }
       setLoading(true);
       const apply = (list) => {
         setBookings(
@@ -243,27 +304,47 @@ export default function MyBookingsPage() {
     };
   }, [navigate, t]);
 
+  const studentSearchActive = Boolean(selectedStudent || nameQuery.trim());
+
   const listed = useMemo(() => {
     const active = bookings.filter((b) => !isCancelledAppointment(b));
     if (!isOwner) return active;
     const q = nameQuery.trim().toLowerCase();
-    if (!q) return [];
-    return active.filter((b) => `${b.studentName || ''} ${b.studentEmail || ''}`.toLowerCase().includes(q));
-  }, [bookings, isOwner, nameQuery]);
+    if (!studentSearchActive) return [];
+    return active.filter((b) => bookingMatchesQuery(b, q, students, selectedStudent));
+  }, [bookings, isOwner, nameQuery, selectedStudent, studentSearchActive, students]);
 
   const ownerRows = useMemo(() => {
     const q = nameQuery.trim().toLowerCase();
-    if (!isOwner || !q) return [];
+    if (!isOwner || !studentSearchActive) return [];
     const map = new Map();
+    const addRow = (key, name, booking) => {
+      if (!map.has(key)) map.set(key, { key, name, list: [] });
+      if (booking) map.get(key).list.push(booking);
+    };
+
+    if (selectedStudent) {
+      addRow(selectedStudent.id, studentLabel(selectedStudent) || selectedStudent.id, null);
+    } else {
+      students
+        .filter((s) => studentSearchText(s).includes(q) || q.split(/\s+/).every((tok) => studentSearchText(s).includes(tok)))
+        .forEach((s) => addRow(s.id, studentLabel(s) || s.id, null));
+    }
+
     bookings.forEach((booking) => {
-      const name = booking.studentName || booking.studentEmail || '';
-      if (!`${name} ${booking.studentEmail || ''}`.toLowerCase().includes(q)) return;
-      const key = booking.studentId || booking.studentEmail || booking.id;
-      if (!map.has(key)) map.set(key, { name: name || key, list: [] });
-      map.get(key).list.push(booking);
+      if (!bookingMatchesQuery(booking, q, students, selectedStudent)) return;
+      const student = students.find((s) => s.id === booking.studentId);
+      const key = selectedStudent
+        ? selectedStudent.id
+        : (booking.studentId || booking.studentEmail || booking.id);
+      const name = (student && studentLabel(student))
+        || booking.studentName
+        || booking.studentEmail
+        || key;
+      addRow(key, name, booking);
     });
     return [...map.values()];
-  }, [bookings, isOwner, nameQuery]);
+  }, [bookings, isOwner, nameQuery, selectedStudent, studentSearchActive, students]);
 
   const counts = useMemo(() => {
     const now = dayjs();
@@ -341,17 +422,48 @@ export default function MyBookingsPage() {
 
         {isOwner ? (
           <Box sx={{ mb: 2.5 }}>
-            <TextField
-              fullWidth
-              value={nameQuery}
-              onChange={(e) => setNameQuery(e.target.value)}
-              placeholder={t('ابحث باسم الطالب', 'חפשו לפי שם התלמיד')}
-              sx={{ mb: ownerRows.length ? 1.5 : 0, bgcolor: '#fff', borderRadius: 2 }}
+            <Autocomplete
+              options={students}
+              value={selectedStudent}
+              inputValue={nameQuery}
+              onChange={(_, value) => {
+                setSelectedStudent(value);
+                setNameQuery(value ? studentLabel(value) : '');
+                if (value) setFilter('all');
+              }}
+              onInputChange={(_, value, reason) => {
+                if (reason === 'reset') return;
+                setNameQuery(value);
+                if (reason === 'clear' || !String(value || '').trim()) {
+                  setSelectedStudent(null);
+                  return;
+                }
+                if (selectedStudent && studentLabel(selectedStudent) !== value) {
+                  setSelectedStudent(null);
+                }
+                setFilter('all');
+              }}
+              getOptionLabel={(s) => studentLabel(s)}
+              isOptionEqualToValue={(a, b) => a?.id === b?.id}
+              filterOptions={(opts, state) => {
+                const q = String(state.inputValue || '').trim().toLowerCase();
+                if (!q) return opts;
+                return opts.filter((s) => studentSearchText(s).includes(q)
+                  || q.split(/\s+/).every((tok) => studentSearchText(s).includes(tok)));
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  placeholder={t('ابحث عن أي طالب', 'חפשו כל תלמיד')}
+                  sx={{ bgcolor: '#fff', borderRadius: 2 }}
+                />
+              )}
+              sx={{ mb: ownerRows.length ? 1.5 : 0 }}
             />
             {ownerRows.length > 0 && (
               <Stack spacing={1}>
                 {ownerRows.map((row) => (
-                  <StudentBookingCounts key={row.name} name={row.name} stats={bookingStats(row.list)} />
+                  <StudentBookingCounts key={row.key} name={row.name} stats={bookingStats(row.list)} />
                 ))}
               </Stack>
             )}
@@ -456,8 +568,8 @@ export default function MyBookingsPage() {
           >
             <EventNote sx={{ fontSize: 42, color: 'primary.light', mb: 1 }} />
             <Typography fontWeight={900} sx={{ mb: 0.75, fontSize: '1.15rem' }}>
-              {isOwner && !nameQuery.trim()
-                ? t('ابحث باسم الطالب لعرض تفاصيله', 'חפשו לפי שם התלמיד כדי לראות את הפרטים')
+              {isOwner && !studentSearchActive
+                ? t('ابحث عن أي طالب لعرض كل حجوزاته', 'חפשו כל תלמיד כדי לראות את כל ההזמנות')
                 : filter === 'upcoming'
                 ? t('لا مواعيد قادمة', 'אין תורים קרובים')
                 : filter === 'past'
@@ -487,7 +599,7 @@ export default function MyBookingsPage() {
                 onDelete={isOwner ? deleteBookingNow : undefined}
                 onCancelled={(id) => {
                   setBookings((list) => list.map((item) => (
-                    item.id === id ? { ...item, status: 'cancelled' } : item
+                    item.id === id ? { ...item, status: 'cancellation_pending' } : item
                   )));
                 }}
               />

@@ -30,7 +30,7 @@ test('a lesson is reminded 36 hours before the booked day, then 3 hours before t
   assert.equal(at36[0].kind, 'hours36');
   assert.equal(at36[0].when, '2026-12-28 16:00');
   assert.match(at36[0].body, /٣٦ ساعة/);
-  assert.match(at36[0].body, /ألغِ الحجز/);
+  assert.match(at36[0].body, /طلب إلغاء الحجز/);
 
   const still36 = selectSmsJobs([lecture], new Date('2026-12-27T09:00:00Z'));
   assert.equal(still36.length, 1);
