@@ -1873,8 +1873,8 @@ export default function BookingManagePage() {
           >
             <Typography fontWeight={900} sx={{ mb: 1.25 }}>
               {t(
-                `طلبات إلغاء بانتظار القرار: ${pendingCancellations.length}`,
-                `בקשות ביטול ממתינות להחלטה: ${pendingCancellations.length}`
+                `طلبات إلغاء بانتظار القبول أو الرفض: ${pendingCancellations.length}`,
+                `בקשות ביטול ממתינות לאישור או לדחייה: ${pendingCancellations.length}`
               )}
             </Typography>
             <Stack spacing={1.25}>

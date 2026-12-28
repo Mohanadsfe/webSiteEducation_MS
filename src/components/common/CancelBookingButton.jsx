@@ -43,7 +43,7 @@ function cancelErrorText(error, t) {
   return message || t('فشل إرسال طلب الإلغاء', 'שליחת בקשת הביטול נכשלה');
 }
 
-/** Students can only request cancellation. Management must approve before the hour is freed. */
+/** One WhatsApp click messages the owner and puts the request on the admin page. */
 export default function CancelBookingButton({ booking, fullWidth = true, onCancelled }) {
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
@@ -72,37 +72,7 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
     }
   };
 
-  const whatsappButton = (
-    <Button
-      variant="contained"
-      fullWidth={fullWidth}
-      component="a"
-      href={whatsappUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      startIcon={<WhatsApp />}
-      onClick={submitRequest}
-      sx={{ fontWeight: 900, bgcolor: '#128C7E', '&:hover': { bgcolor: '#0f7a6d' } }}
-    >
-      {t('واتساب: أريد إلغاء هذا الحجز', 'וואטסאפ: אני רוצה לבטל את ההזמנה')}
-    </Button>
-  );
-
-  if (pending) {
-    return (
-      <Stack spacing={1} sx={{ mt: 1 }}>
-        <Typography sx={{ display: 'block', fontWeight: 800, color: '#b45309' }}>
-          {t(
-            'طلب الإلغاء قيد المراجعة. الحجز ما زال مؤكداً حتى تقرر الإدارة.',
-            'בקשת הביטול בבדיקה. ההזמנה נשארת מאושרת עד החלטת ההנהלה.'
-          )}
-        </Typography>
-        {whatsappButton}
-      </Stack>
-    );
-  }
-
-  if (!canRequest) {
+  if (!pending && !canRequest) {
     return (
       <Typography sx={{ display: 'block', mt: 1, fontWeight: 800, color: 'text.secondary' }}>
         {t(
@@ -115,20 +85,29 @@ export default function CancelBookingButton({ booking, fullWidth = true, onCance
 
   return (
     <Stack spacing={1} sx={{ mt: 1 }}>
+      {pending ? (
+        <Typography sx={{ display: 'block', fontWeight: 800, color: '#b45309' }}>
+          {t(
+            'طلب الإلغاء ظاهر في صفحة الإدارة بانتظار القبول أو الرفض. الحجز ما زال مؤكداً حتى تقرر الإدارة.',
+            'בקשת הביטול מופיעה בדף ההנהלה וממתינה לאישור או לדחייה. ההזמנה נשארת מאושרת עד החלטת ההנהלה.'
+          )}
+        </Typography>
+      ) : null}
       <Button
         variant="contained"
-        color="error"
         fullWidth={fullWidth}
         component="a"
         href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
+        startIcon={<WhatsApp />}
         onClick={submitRequest}
-        sx={{ fontWeight: 900 }}
+        sx={{ fontWeight: 900, bgcolor: '#128C7E', '&:hover': { bgcolor: '#0f7a6d' } }}
       >
-        {busy ? t('جارٍ إرسال الطلب...', 'שולח בקשה...') : t('طلب إلغاء الحجز', 'בקשת ביטול הזמנה')}
+        {busy
+          ? t('جارٍ إرسال طلب الإلغاء...', 'שולח בקשת ביטול...')
+          : t('إرسال طلب الإلغاء عبر واتساب', 'שליחת בקשת ביטול בוואטסאפ')}
       </Button>
-      {whatsappButton}
       {error ? (
         <Typography color="error" sx={{ display: 'block', fontWeight: 800 }}>
           {error}

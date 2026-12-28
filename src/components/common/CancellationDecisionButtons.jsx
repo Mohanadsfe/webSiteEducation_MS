@@ -37,7 +37,7 @@ export default function CancellationDecisionButtons({ booking, onDecided }) {
           onClick={() => decide('approved')}
           sx={{ fontWeight: 900 }}
         >
-          {busy === 'approved' ? t('جارٍ القبول...', 'מאשר...') : t('APPROVE — قبول الإلغاء', 'APPROVE — אישור ביטול')}
+          {busy === 'approved' ? t('جارٍ القبول...', 'מאשר...') : t('قبول الإلغاء', 'אישור הביטול')}
         </Button>
         <Button
           variant="outlined"
@@ -46,7 +46,7 @@ export default function CancellationDecisionButtons({ booking, onDecided }) {
           onClick={() => decide('rejected')}
           sx={{ fontWeight: 900 }}
         >
-          {busy === 'rejected' ? t('جارٍ الرفض...', 'דוחה...') : t('REJECT — إبقاء الحجز', 'REJECT — השארת ההזמנה')}
+          {busy === 'rejected' ? t('جارٍ الرفض...', 'דוחה...') : t('رفض الطلب', 'דחיית הבקשה')}
         </Button>
       </Stack>
       {error ? (
